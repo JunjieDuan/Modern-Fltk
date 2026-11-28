@@ -1,0 +1,23 @@
+[package]
+name = "modernfltk"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.77"
+description = "A modern cross-platform Python GUI framework powered by Rust, PyO3, and fltk-rs"
+license = "MIT"
+readme = "README.md"
+
+[lib]
+name = "modernfltk"
+crate-type = ["cdylib", "rlib"]
+
+[features]
+default = ["bundled", "extension-module"]
+bundled = ["fltk/fltk-bundled"]
+extension-module = ["pyo3/extension-module"]
+
+[dependencies]
+fltk = { version = "=1.5.24", default-features = false }
+global-hotkey = { version = "=0.10.0", default-features = false }
+pyo3 = { version = ">=0.23.0, <0.24.0", features = ["abi3-py310"] }
+tray-icon = { version = "=0.24.2", default-features = false, features = ["gtk"] }
