@@ -57,11 +57,92 @@ pub struct WindowShortcutBinding {
     pub callback: Py<PyAny>,
 }
 
-pub struct ToastState {
-    pub generation: u64,
+#[derive(Clone)]
+pub struct ToastEntry {
+    pub id: u64,
     pub message: String,
     pub accent_kind: u8,
+}
+
+pub struct ToastState {
+    pub next_id: u64,
+    pub max_visible: usize,
+    pub entries: Vec<ToastEntry>,
+    pub hovered_close_id: Option<u64>,
+}
+
+pub struct WindowTooltipState {
+    pub hover_seq: u64,
+    pub hovered_anchor: Option<(i32, i32, i32, i32)>,
+    pub last_cursor: (i32, i32),
+    pub text: String,
+    pub lines: Vec<String>,
     pub active: bool,
+}
+
+thread_local! {
+    static GLOBAL_TOOLTIP_CFG: Cell<(bool, u64)> = const { Cell::new((true, 260)) };
+}
+
+pub fn set_global_tooltip_enabled(enabled: bool) {
+    GLOBAL_TOOLTIP_CFG.with(|c| {
+        let (_, delay) = c.get();
+        c.set((enabled, delay));
+    });
+}
+
+pub fn is_global_tooltip_enabled() -> bool {
+    GLOBAL_TOOLTIP_CFG.with(|c| c.get().0)
+}
+
+pub fn set_global_tooltip_delay_ms(delay_ms: u64) {
+    GLOBAL_TOOLTIP_CFG.with(|c| {
+        let (en, _) = c.get();
+        c.set((en, delay_ms.min(10_000)));
+    });
+}
+
+pub fn global_tooltip_delay_ms() -> u64 {
+    GLOBAL_TOOLTIP_CFG.with(|c| c.get().1)
+}
+
+const TOAST_ITEM_H: i32 = 42;
+const TOAST_GAP: i32 = 8;
+
+fn wrap_tooltip_lines(raw: &str, max_line_w: i32) -> (Vec<String>, i32) {
+    draw::set_font(Font::Helvetica, 12);
+    let mut lines: Vec<String> = Vec::new();
+    let mut widest = 0i32;
+    for para in raw.split('\n') {
+        let trimmed = para.trim_end();
+        if trimmed.is_empty() {
+            lines.push(String::new());
+            continue;
+        }
+        let mut cur = String::new();
+        for ch in trimmed.chars() {
+            let mut cand = cur.clone();
+            cand.push(ch);
+            let (cw, _) = draw::measure(&cand, false);
+            if !cur.is_empty() && cw > max_line_w {
+                let (lw, _) = draw::measure(&cur, false);
+                widest = widest.max(lw);
+                lines.push(cur);
+                cur = ch.to_string();
+            } else {
+                cur = cand;
+            }
+        }
+        if !cur.is_empty() {
+            let (lw, _) = draw::measure(&cur, false);
+            widest = widest.max(lw);
+            lines.push(cur);
+        }
+    }
+    if lines.is_empty() {
+        lines.push(raw.trim().to_string());
+    }
+    (lines, widest.max(16))
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -125,6 +206,8 @@ pub struct WindowNode {
     pub overlay_host: WindowOverlayHost,
     pub toast_widget: fltk::widget::Widget,
     pub toast_state: Rc<RefCell<ToastState>>,
+    pub tooltip_widget: fltk::widget::Widget,
+    pub tooltip_state: Rc<RefCell<WindowTooltipState>>,
     pub lifecycle: Rc<WindowLifecycle>,
     pub children: Vec<ChildElement>,
     pub entered: bool,
@@ -844,7 +927,7 @@ impl WindowNode {
     }
 
     pub fn add_child(this: &Rc<RefCell<Self>>, child: ChildElement) -> MfltkResult<()> {
-        let (mut fltk_win, grips, overlay_backdrop, toast_w) = {
+        let (mut fltk_win, grips, overlay_backdrop, toast_w, tooltip_w) = {
             let mut borrow = this.borrow_mut();
             if borrow.lifecycle.is_closed() || borrow.fltk_window.was_deleted() {
                 return Err(MfltkError::Lifecycle(
@@ -855,19 +938,21 @@ impl WindowNode {
             let gr_clone = borrow.resize_grips.clone();
             let ov_clone = borrow.overlay_host.backdrop();
             let toast_clone = borrow.toast_widget.clone();
+            let tip_clone = borrow.tooltip_widget.clone();
             borrow.children.push(child.clone());
-            (win_clone, gr_clone, ov_clone, toast_clone)
+            (win_clone, gr_clone, ov_clone, toast_clone, tip_clone)
         };
 
         let fltk_child = child.fltk_widget();
         fltk_win.add(&fltk_child);
-        // Keep resize grips + top Z-order overlays (OverlayHost backdrop + Toast) at the end of Fl_Group!
+        // Keep resize grips + top Z-order overlays (OverlayHost backdrop + Stacked Toasts + Tooltip) at the end of Fl_Group!
         fltk_win.add(&grips.left);
         fltk_win.add(&grips.right);
         fltk_win.add(&grips.top);
         fltk_win.add(&grips.bottom);
         fltk_win.add(&overlay_backdrop);
         fltk_win.add(&toast_w);
+        fltk_win.add(&tooltip_w);
         fltk::group::Group::set_current(None::<&fltk::group::Group>);
         Ok(())
     }
@@ -1093,21 +1178,210 @@ impl WindowNode {
     }
 
     pub fn position_toast_overlay(this: &Rc<RefCell<Self>>, win_w: i32, win_h: i32) {
-        let (mut toast_w, active) = {
+        let (mut toast_w, count) = {
             let b = this.borrow();
-            let is_active = b.toast_state.borrow().active;
-            (b.toast_widget.clone(), is_active)
+            let cnt = b.toast_state.borrow().entries.len();
+            (b.toast_widget.clone(), cnt)
         };
         if !toast_w.was_deleted() {
-            if active && win_w > 40 && win_h > 60 {
-                let tw = 280.min((win_w - 32).max(120));
-                let th = 42;
-                toast_w.resize(win_w - tw - 20, (win_h - th - 38).max(8), tw, th);
+            if count > 0 && win_w > 40 && win_h > 60 {
+                let tw = 312.min((win_w - 32).max(140));
+                let th = (count as i32) * TOAST_ITEM_H + ((count - 1) as i32) * TOAST_GAP;
+                toast_w.resize(
+                    (win_w - tw - 20).max(8),
+                    (win_h - th - 38).max(8),
+                    tw,
+                    th,
+                );
                 toast_w.show();
             } else {
                 toast_w.hide();
             }
         }
+    }
+
+    pub fn hide_tooltip_overlay(this: &Rc<RefCell<Self>>) {
+        let (mut tip_w, mut fl_win, was_vis) = {
+            let Ok(b) = this.try_borrow() else {
+                return;
+            };
+            let mut ts = b.tooltip_state.borrow_mut();
+            let prev = ts.active;
+            ts.active = false;
+            ts.hovered_anchor = None;
+            ts.hover_seq = ts.hover_seq.wrapping_add(1);
+            (b.tooltip_widget.clone(), b.fltk_window.clone(), prev)
+        };
+        if !tip_w.was_deleted() {
+            tip_w.hide();
+        }
+        if was_vis && !fl_win.was_deleted() {
+            fl_win.redraw();
+        }
+    }
+
+    pub fn show_tooltip_at_anchor(
+        this: &Rc<RefCell<Self>>,
+        anchor: (i32, i32, i32, i32),
+        cursor: (i32, i32),
+        text: &str,
+    ) {
+        let trimmed = text.trim();
+        if trimmed.is_empty() {
+            Self::hide_tooltip_overlay(this);
+            return;
+        }
+        let (mut tip_w, mut fl_win, win_w, win_h) = {
+            let Ok(b) = this.try_borrow() else {
+                return;
+            };
+            if b.lifecycle.is_closed() || b.fltk_window.was_deleted() {
+                return;
+            }
+            (
+                b.tooltip_widget.clone(),
+                b.fltk_window.clone(),
+                b.fltk_window.w(),
+                b.fltk_window.h(),
+            )
+        };
+        if win_w <= 48 || win_h <= 48 || tip_w.was_deleted() {
+            return;
+        }
+
+        let max_text_w = 276.min((win_w - 36).max(60));
+        let (lines, widest_w) = wrap_tooltip_lines(trimmed, max_text_w);
+        let bw = (widest_w + 22).clamp(42, (win_w - 16).max(42));
+        let bh = (lines.len() as i32) * 17 + 12;
+
+        let (ax, ay, aw, ah) = anchor;
+        let (mx, my) = cursor;
+        let use_cursor_anchor = aw > 240 || ah > 120 || aw <= 2;
+        let raw_x = if use_cursor_anchor {
+            mx - bw / 4
+        } else {
+            ax + (aw - bw) / 2
+        };
+        let bx = raw_x.clamp(8, (win_w - bw - 8).max(8));
+
+        let below_y = if use_cursor_anchor {
+            my + 18
+        } else {
+            ay + ah + 6
+        };
+        let above_y = if use_cursor_anchor {
+            my - bh - 10
+        } else {
+            ay - bh - 6
+        };
+        let by = if below_y + bh <= win_h - 8 {
+            below_y.max(8)
+        } else {
+            above_y.clamp(8, (win_h - bh - 8).max(8))
+        };
+
+        {
+            let b = this.borrow();
+            let mut ts = b.tooltip_state.borrow_mut();
+            ts.text = trimmed.to_string();
+            ts.lines = lines;
+            ts.active = true;
+        }
+        tip_w.resize(bx, by, bw, bh);
+        tip_w.show();
+        if !fl_win.was_deleted() {
+            fl_win.redraw();
+        }
+    }
+
+    pub fn update_hover_tooltip(this: &Rc<RefCell<Self>>, mx: i32, my: i32) {
+        if !is_global_tooltip_enabled() {
+            Self::hide_tooltip_overlay(this);
+            return;
+        }
+        let (win, toast_w, popup_open) = {
+            let Ok(b) = this.try_borrow() else {
+                return;
+            };
+            if b.lifecycle.is_closed() || b.fltk_window.was_deleted() {
+                return;
+            }
+            (
+                b.fltk_window.clone(),
+                b.toast_widget.clone(),
+                b.overlay_host.is_popup_open(),
+            )
+        };
+        if popup_open {
+            Self::hide_tooltip_overlay(this);
+            return;
+        }
+        let Some(grp) = fltk::group::Group::from_dyn_widget(&win) else {
+            return;
+        };
+        let mut chain = Vec::new();
+        collect_hit_chain_in_group(&grp, mx, my, &mut chain);
+
+        let found = chain.into_iter().find_map(|cand| {
+            if cand.is_same(&toast_w) {
+                return None;
+            }
+            let tip = cand.tooltip()?;
+            let clean = tip.trim().to_string();
+            if clean.is_empty() {
+                None
+            } else {
+                Some(((cand.x(), cand.y(), cand.w(), cand.h()), clean))
+            }
+        });
+
+        let Some((anchor, tip_text)) = found else {
+            Self::hide_tooltip_overlay(this);
+            return;
+        };
+
+        let delay = global_tooltip_delay_ms();
+        let (already_same, was_active, seq) = {
+            let b = this.borrow();
+            let mut ts = b.tooltip_state.borrow_mut();
+            ts.last_cursor = (mx, my);
+            if ts.hovered_anchor == Some(anchor) && ts.text == tip_text {
+                (true, ts.active, ts.hover_seq)
+            } else {
+                ts.hovered_anchor = Some(anchor);
+                ts.text = tip_text.clone();
+                ts.hover_seq = ts.hover_seq.wrapping_add(1);
+                (false, ts.active, ts.hover_seq)
+            }
+        };
+
+        if already_same {
+            return;
+        }
+        if delay == 0 || was_active {
+            Self::show_tooltip_at_anchor(this, anchor, (mx, my), &tip_text);
+            return;
+        }
+
+        let weak_win = Rc::downgrade(this);
+        fltk::app::add_timeout3((delay as f64) / 1000.0, move |_h| {
+            if let Some(strong) = weak_win.upgrade() {
+                let pending = {
+                    let Ok(b) = strong.try_borrow() else {
+                        return;
+                    };
+                    let ts = b.tooltip_state.borrow();
+                    if ts.hover_seq == seq {
+                        ts.hovered_anchor.map(|anc| (anc, ts.last_cursor, ts.text.clone()))
+                    } else {
+                        None
+                    }
+                };
+                if let Some((anc, cur, txt)) = pending {
+                    Self::show_tooltip_at_anchor(&strong, anc, cur, &txt);
+                }
+            }
+        });
     }
 
     pub fn relayout_with_size(this: &Rc<RefCell<Self>>, win_w: i32, win_h: i32) {
@@ -1362,58 +1636,146 @@ impl Window {
         fltk::group::Group::set_current(None::<&fltk::group::Group>);
 
         let toast_state = Rc::new(RefCell::new(ToastState {
-            generation: 0,
-            message: String::new(),
-            accent_kind: 0,
-            active: false,
+            next_id: 1,
+            max_visible: 4,
+            entries: Vec::new(),
+            hovered_close_id: None,
         }));
 
         let ts_for_draw = Rc::clone(&toast_state);
         toast_widget.draw(move |tw| {
             let palette = runtime::current_theme_unchecked();
-            let (msg, accent_kind, active) = {
+            let (entries, hov_id) = {
                 let st = ts_for_draw.borrow();
-                (st.message.clone(), st.accent_kind, st.active)
+                (st.entries.clone(), st.hovered_close_id)
             };
-            if !active {
+            if entries.is_empty() {
                 return;
             }
-            let accent = match accent_kind {
-                1 => palette.success,
-                2 => palette.warning,
-                3 => palette.danger,
-                _ => palette.primary,
+            let (tx, ty, tw_w) = (tw.x(), tw.y(), tw.w());
+            for (idx, entry) in entries.iter().enumerate() {
+                let iy = ty + (idx as i32) * (TOAST_ITEM_H + TOAST_GAP);
+                let (accent, icon_name) = match entry.accent_kind {
+                    1 => (palette.success, "check"),
+                    2 => (palette.warning, "warning"),
+                    3 => (palette.danger, "close"),
+                    _ => (palette.primary, "info"),
+                };
+                primitives::set_ambient_surface(palette.background);
+                primitives::draw_elevated_rounded_box(
+                    tx,
+                    iy,
+                    tw_w,
+                    TOAST_ITEM_H,
+                    palette.radius_medium,
+                    palette.card,
+                    Some(palette.border),
+                    palette.subtle_shadow,
+                );
+                primitives::set_ambient_surface(palette.card);
+                primitives::draw_rounded_box(
+                    tx + 7,
+                    iy + 9,
+                    4,
+                    (TOAST_ITEM_H - 18).max(8),
+                    2,
+                    accent,
+                    None,
+                );
+                crate::widgets::image::draw_tinted_icon(
+                    icon_name,
+                    tx + 17,
+                    iy + (TOAST_ITEM_H - 15) / 2,
+                    15,
+                    accent,
+                );
+                primitives::draw_label_text(
+                    &entry.message,
+                    tx + 38,
+                    iy,
+                    (tw_w - 70).max(10),
+                    TOAST_ITEM_H,
+                    Font::HelveticaBold,
+                    13,
+                    palette.foreground,
+                    Align::Left | Align::Inside | Align::Clip,
+                );
+                let cbx = tx + tw_w - 27;
+                let cby = iy + (TOAST_ITEM_H - 20) / 2;
+                let is_hov = hov_id == Some(entry.id);
+                if is_hov {
+                    primitives::draw_rounded_box(cbx, cby, 20, 20, 5, palette.secondary, None);
+                }
+                crate::widgets::image::draw_tinted_icon(
+                    "close",
+                    cbx + 4,
+                    cby + 4,
+                    12,
+                    if is_hov {
+                        palette.foreground
+                    } else {
+                        palette.muted_foreground
+                    },
+                );
+            }
+        });
+
+        let mut tooltip_widget = fltk::widget::Widget::new(0, 0, 1, 1, None);
+        tooltip_widget.set_frame(FrameType::NoBox);
+        tooltip_widget.deactivate();
+        tooltip_widget.hide();
+        fltk::group::Group::set_current(None::<&fltk::group::Group>);
+        fltk_window.add(&tooltip_widget);
+        fltk::group::Group::set_current(None::<&fltk::group::Group>);
+
+        let tooltip_state = Rc::new(RefCell::new(WindowTooltipState {
+            hover_seq: 0,
+            hovered_anchor: None,
+            last_cursor: (0, 0),
+            text: String::new(),
+            lines: Vec::new(),
+            active: false,
+        }));
+
+        let tip_for_draw = Rc::clone(&tooltip_state);
+        tooltip_widget.draw(move |tip_w| {
+            let (lines, active) = {
+                let st = tip_for_draw.borrow();
+                (st.lines.clone(), st.active)
             };
+            if !active || lines.is_empty() {
+                return;
+            }
+            let pal = runtime::current_theme_unchecked();
+            let (bx, by, bw, bh) = (tip_w.x(), tip_w.y(), tip_w.w(), tip_w.h());
+            let tip_fill = pal.secondary.blend(pal.card, 38);
+            primitives::set_ambient_surface(pal.background);
             primitives::draw_elevated_rounded_box(
-                tw.x(),
-                tw.y(),
-                tw.w(),
-                tw.h(),
-                palette.radius_medium,
-                palette.card,
-                Some(palette.border),
-                palette.subtle_shadow,
+                bx,
+                by,
+                bw,
+                bh,
+                6,
+                tip_fill,
+                Some(pal.border),
+                pal.subtle_shadow,
             );
-            primitives::draw_rounded_box(
-                tw.x() + 8,
-                tw.y() + 10,
-                4,
-                (tw.h() - 20).max(8),
-                2,
-                accent,
-                None,
-            );
-            primitives::draw_label_text(
-                &msg,
-                tw.x() + 20,
-                tw.y(),
-                (tw.w() - 30).max(0),
-                tw.h(),
-                Font::HelveticaBold,
-                13,
-                palette.foreground,
-                Align::Left | Align::Inside | Align::Clip,
-            );
+            primitives::set_ambient_surface(tip_fill);
+            let mut ly = by + 6;
+            for line in &lines {
+                primitives::draw_label_text(
+                    line,
+                    bx + 11,
+                    ly,
+                    (bw - 22).max(4),
+                    17,
+                    Font::Helvetica,
+                    12,
+                    pal.foreground,
+                    Align::Left | Align::Inside | Align::Clip,
+                );
+                ly += 17;
+            }
         });
 
         let mut placeholder_tb = fltk::group::Group::new(0, 0, 1, 1, None);
@@ -1465,7 +1827,9 @@ impl Window {
             fltk_window: fltk_window.clone(),
             overlay_host: overlay_host.clone(),
             toast_widget: toast_widget.clone(),
-            toast_state,
+            toast_state: Rc::clone(&toast_state),
+            tooltip_widget: tooltip_widget.clone(),
+            tooltip_state,
             lifecycle: Rc::clone(&lifecycle),
             children: Vec::new(),
             entered: false,
@@ -1500,12 +1864,101 @@ impl Window {
         fltk_window.add(&real_grips.bottom);
         fltk_window.add(&overlay_backdrop);
         fltk_window.add(&toast_widget);
+        fltk_window.add(&tooltip_widget);
         fltk::group::Group::set_current(None::<&fltk::group::Group>);
         {
             let mut b = node.borrow_mut();
             b.default_titlebar = default_tb;
             b.resize_grips = real_grips;
         }
+
+        let weak_for_toast = Rc::downgrade(&node);
+        let ts_for_handle = Rc::clone(&toast_state);
+        toast_widget.handle(move |tw, ev| {
+            let mx = runtime::ev_x();
+            let my = runtime::ev_y();
+            let (tx, ty, tw_w) = (tw.x(), tw.y(), tw.w());
+            let stride = TOAST_ITEM_H + TOAST_GAP;
+
+            match ev {
+                FltkEvent::Enter => true,
+                FltkEvent::Leave => {
+                    let changed = ts_for_handle.borrow_mut().hovered_close_id.take().is_some();
+                    if let Some(mut win) = tw.window() {
+                        win.set_cursor(Cursor::Default);
+                        if changed {
+                            win.redraw();
+                        }
+                    }
+                    true
+                }
+                FltkEvent::Move => {
+                    let mut next_hov = None;
+                    {
+                        let st = ts_for_handle.borrow();
+                        for (idx, entry) in st.entries.iter().enumerate() {
+                            let iy = ty + (idx as i32) * stride;
+                            let cbx = tx + tw_w - 27;
+                            let cby = iy + (TOAST_ITEM_H - 20) / 2;
+                            if mx >= cbx && mx < cbx + 20 && my >= cby && my < cby + 20 {
+                                next_hov = Some(entry.id);
+                                break;
+                            }
+                        }
+                    }
+                    let changed = {
+                        let mut st = ts_for_handle.borrow_mut();
+                        let d = st.hovered_close_id != next_hov;
+                        st.hovered_close_id = next_hov;
+                        d
+                    };
+                    if let Some(mut win) = tw.window() {
+                        win.set_cursor(if next_hov.is_some() {
+                            Cursor::Hand
+                        } else {
+                            Cursor::Default
+                        });
+                        if changed {
+                            win.redraw();
+                        }
+                    }
+                    true
+                }
+                FltkEvent::Push if runtime::ev_mouse_button() == MouseButton::Left => {
+                    let mut removed = false;
+                    {
+                        let mut st = ts_for_handle.borrow_mut();
+                        let mut hit_idx = None;
+                        for (idx, _) in st.entries.iter().enumerate() {
+                            let iy = ty + (idx as i32) * stride;
+                            if mx >= tx && mx < tx + tw_w && my >= iy && my < iy + TOAST_ITEM_H {
+                                hit_idx = Some(idx);
+                                break;
+                            }
+                        }
+                        if let Some(i) = hit_idx {
+                            st.entries.remove(i);
+                            st.hovered_close_id = None;
+                            removed = true;
+                        }
+                    }
+                    if removed {
+                        if let Some(strong) = weak_for_toast.upgrade() {
+                            let (ww, wh) = {
+                                let b = strong.borrow();
+                                (b.fltk_window.w(), b.fltk_window.h())
+                            };
+                            WindowNode::position_toast_overlay(&strong, ww, wh);
+                            strong.borrow().fltk_window.clone().redraw();
+                        }
+                        return true;
+                    }
+                    false
+                }
+                FltkEvent::Released => true,
+                _ => false,
+            }
+        });
 
         let weak_for_border_draw = Rc::downgrade(&node);
         fltk_window.draw(move |w| {
@@ -1596,22 +2049,44 @@ impl Window {
 
             match ev {
                 FltkEvent::Hide => {
+                    WindowNode::hide_tooltip_overlay(&strong);
                     let still_shown = strong.borrow().fltk_window.shown();
                     if still_shown {
                         strong.borrow_mut().is_iconized = true;
                     }
                     false
                 }
+                FltkEvent::Leave | FltkEvent::Unfocus => {
+                    WindowNode::hide_tooltip_overlay(&strong);
+                    false
+                }
+                FltkEvent::Move => {
+                    WindowNode::update_hover_tooltip(&strong, app::event_x(), app::event_y());
+                    false
+                }
+                FltkEvent::MouseWheel | FltkEvent::KeyDown => {
+                    WindowNode::hide_tooltip_overlay(&strong);
+                    false
+                }
                 FltkEvent::Show | FltkEvent::Focus => {
                     strong.borrow_mut().is_iconized = false;
                     false
                 }
-                FltkEvent::Push if app::event_mouse_button() == MouseButton::Right => {
-                    if strong.borrow().overlay_host.is_open() {
-                        return true;
+                FltkEvent::Push => {
+                    WindowNode::hide_tooltip_overlay(&strong);
+                    if app::event_mouse_button() == MouseButton::Right {
+                        if strong.borrow().overlay_host.is_open() {
+                            return true;
+                        }
+                        let win_id = strong.borrow().container_id;
+                        runtime::try_popup_window_context_menu(
+                            win_id,
+                            app::event_x(),
+                            app::event_y(),
+                        )
+                    } else {
+                        false
                     }
-                    let win_id = strong.borrow().container_id;
-                    runtime::try_popup_window_context_menu(win_id, app::event_x(), app::event_y())
                 }
                 FltkEvent::DndEnter | FltkEvent::DndDrag | FltkEvent::DndLeave => {
                     strong.borrow().on_file_drop.is_some()
@@ -1709,14 +2184,21 @@ impl Window {
         duration_ms: u64,
     ) -> MfltkResult<()> {
         self.ensure_alive()?;
-        let gen_id = {
+        let entry_id = {
             let b = self.node.borrow();
             let mut ts = b.toast_state.borrow_mut();
-            ts.generation += 1;
-            ts.message = message.to_string();
-            ts.accent_kind = accent_kind;
-            ts.active = true;
-            ts.generation
+            let id = ts.next_id;
+            ts.next_id = ts.next_id.wrapping_add(1);
+            let max_vis = ts.max_visible.max(1);
+            while ts.entries.len() >= max_vis {
+                ts.entries.remove(0);
+            }
+            ts.entries.push(ToastEntry {
+                id,
+                message: message.to_string(),
+                accent_kind,
+            });
+            id
         };
         let (w, h) = {
             let b = self.node.borrow();
@@ -1728,21 +2210,18 @@ impl Window {
         let weak_node = Rc::downgrade(&self.node);
         fltk::app::add_timeout3((duration_ms as f64) / 1000.0, move |_handle| {
             if let Some(strong) = weak_node.upgrade() {
-                let should_hide = {
+                let changed = {
                     let b = strong.borrow();
                     if b.lifecycle.is_closed() || b.fltk_window.was_deleted() {
                         false
                     } else {
                         let mut ts = b.toast_state.borrow_mut();
-                        if ts.generation == gen_id {
-                            ts.active = false;
-                            true
-                        } else {
-                            false
-                        }
+                        let before = ts.entries.len();
+                        ts.entries.retain(|e| e.id != entry_id);
+                        ts.entries.len() != before
                     }
                 };
-                if should_hide {
+                if changed {
                     let (ww, wh) = {
                         let b = strong.borrow();
                         (b.fltk_window.w(), b.fltk_window.h())
@@ -1753,6 +2232,75 @@ impl Window {
             }
         });
         Ok(())
+    }
+
+    pub(crate) fn clear_toasts(&self) -> MfltkResult<()> {
+        self.ensure_alive()?;
+        {
+            let b = self.node.borrow();
+            let mut ts = b.toast_state.borrow_mut();
+            ts.entries.clear();
+            ts.hovered_close_id = None;
+        }
+        let (w, h) = {
+            let b = self.node.borrow();
+            (b.fltk_window.w(), b.fltk_window.h())
+        };
+        WindowNode::position_toast_overlay(&self.node, w, h);
+        self.node.borrow().fltk_window.clone().redraw();
+        Ok(())
+    }
+
+    pub(crate) fn active_toast_count(&self) -> MfltkResult<usize> {
+        self.ensure_alive()?;
+        Ok(self.node.borrow().toast_state.borrow().entries.len())
+    }
+
+    pub(crate) fn set_toast_max_visible(&self, count: usize) -> MfltkResult<()> {
+        self.ensure_alive()?;
+        if count == 0 {
+            return Err(MfltkError::Layout(
+                "Toast.set_max_visible count must be >= 1.".to_string(),
+            ));
+        }
+        {
+            let b = self.node.borrow();
+            let mut ts = b.toast_state.borrow_mut();
+            ts.max_visible = count;
+            while ts.entries.len() > count {
+                ts.entries.remove(0);
+            }
+        }
+        let (w, h) = {
+            let b = self.node.borrow();
+            (b.fltk_window.w(), b.fltk_window.h())
+        };
+        WindowNode::position_toast_overlay(&self.node, w, h);
+        self.node.borrow().fltk_window.clone().redraw();
+        Ok(())
+    }
+
+    pub(crate) fn show_tooltip_manual(&self, x: i32, y: i32, text: &str) -> MfltkResult<()> {
+        self.ensure_alive()?;
+        WindowNode::show_tooltip_at_anchor(&self.node, (x, y, 1, 1), (x, y), text);
+        Ok(())
+    }
+
+    pub(crate) fn hide_tooltip_manual(&self) -> MfltkResult<()> {
+        self.ensure_alive()?;
+        WindowNode::hide_tooltip_overlay(&self.node);
+        Ok(())
+    }
+
+    pub(crate) fn active_tooltip_text(&self) -> MfltkResult<Option<String>> {
+        self.ensure_alive()?;
+        let b = self.node.borrow();
+        let ts = b.tooltip_state.borrow();
+        if ts.active && !ts.text.is_empty() {
+            Ok(Some(ts.text.clone()))
+        } else {
+            Ok(None)
+        }
     }
 }
 
@@ -2424,6 +2972,7 @@ impl Window {
             ..Default::default()
         };
         let handled = runtime::with_sim_event(sim, || {
+            WindowNode::update_hover_tooltip(&self.node, x, y);
             let mut any = false;
             for mut target in chain {
                 if !target.was_deleted() {
@@ -2449,6 +2998,7 @@ impl Window {
     pub fn simulate_click(&self, x: i32, y: i32, button: &str) -> PyResult<bool> {
         self.ensure_alive()?;
         let btn = parse_mouse_button_name(button)?;
+        WindowNode::hide_tooltip_overlay(&self.node);
         let (mut win, win_id, overlay_was_open) = {
             let b = self.node.borrow();
             (
@@ -2746,7 +3296,12 @@ impl Window {
 
             // Otherwise dispatch KeyDown to current focused widget inside this window.
             if let Some(mut focused) = app::focus() {
-                if !focused.was_deleted() && focused.handle_event(FltkEvent::KeyDown) {
+                let belongs_to_win = !focused.was_deleted()
+                    && (focused.as_widget_ptr() == win.as_widget_ptr()
+                        || focused
+                            .top_window()
+                            .is_some_and(|tw| tw.as_widget_ptr() == win.as_widget_ptr()));
+                if belongs_to_win && focused.handle_event(FltkEvent::KeyDown) {
                     return true;
                 }
             }

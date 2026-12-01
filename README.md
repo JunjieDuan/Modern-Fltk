@@ -28,17 +28,23 @@ Supported platforms: Windows 10/11 (x86_64 MSVC), Linux (x86_64/aarch64, X11/Way
 
 ---
 
-## 2. 设计与工程文档（`docs/`）
+## 2. MkDocs 官方图文文档站与设计文档（`mkdocs.yml` + `docs/`）
 
-完整的架构规范、底层防坑准则、组件参考与 v1.0 路线图已归档至 [`docs/`](./docs/README.md) 目录：
+仓库内置基于 **MkDocs Material** 构建的完整中文官方文档站（包含快速上手、6 篇深度指南、**14 个带真实运行截图的组件详解专题**、4 大旗舰项目拆解与 GitHub Pages 自动部署工作流 [`.github/workflows/docs.yml`](./.github/workflows/docs.yml)）：
 
-- **[文档索引 (`docs/README.md`)](./docs/README.md)**：阶段演进总览与阅读导航
-- **[核心架构与底层工程规范 (`docs/architecture.md`)](./docs/architecture.md)**：线程/GIL 模型、两阶段销毁、布局协议与 11 条 `fltk-rs`/`cfltk` 防坑铁律
-- **[已实现组件与 API 手册 (`docs/components.md`)](./docs/components.md)**：当前已交付的 **92 个公开导出项**（73 个 UI/桌面壳组件 + `I18n` / `AppStorage` / `TaskContext` 等 13 个基础设施类）完整速查表
-- **[v1.0 产品化进阶开发计划 (`docs/roadmap-v1.md`)](./docs/roadmap-v1.md)**：Phase E ～ Phase J 架构落地记录
-- **[v1.1+ 进阶桌面工作台开发计划 (`docs/roadmap-v1.1.md`)](./docs/roadmap-v1.1.md)**：Phase K ～ Phase O（可折叠 `Sidebar`、四向 `Drawer`、`DataGrid`、`CodeBlock`、`MarkdownView`、`GlobalHotkey` 等）架构落地记录
-- **[多国语国际化与零重建热切换设计 (`docs/i18n-design.md`)](./docs/i18n-design.md)**：Phase P（内置 `zh-CN` / `en-US` / `ja-JP` 三语支持、语种感知字体自动优选与全组件 `.i18n(...)` 实时热切换）架构落地记录
-- **[v1.2 进阶交互、异步任务与桌面系统体验设计 (`docs/roadmap-v1.2.md`)](./docs/roadmap-v1.2.md)**：Phase Q ～ Phase V（`ComboBox`、`FormField` 校验体系、`App.spawn` 后台任务、`CommandPalette`、`AppStorage` 状态持久化、`Notification` 与 5 大细分组件）架构落地记录
+```bash
+pip install -e ".[docs]"
+mkdocs serve            # 本地实时预览文档站 -> http://127.0.0.1:8000
+mkdocs build --strict   # 构建静态站点至 site/（GitHub Pages 直接部署）
+```
+
+核心工程文档入口：
+
+- **[MkDocs 文档站首页 (`docs/index.md`)](./docs/index.md)** 与 **[组件全景速查索引 (`docs/components/overview.md`)](./docs/components/overview.md)**
+- **[14 个分专题组件教学脚本 (`examples/components/README.md`)](./examples/components/README.md)**：涵盖全部 **97 个公开导出项**，可独立交互运行或一键导出文档截图
+- **[核心架构与底层工程规范 (`docs/architecture.md`)](./docs/architecture.md)**：线程/GIL 模型、两阶段销毁、布局协议与 17 条 `fltk-rs`/`cfltk` 防坑铁律
+- **[已实现组件与 API 手册 (`docs/components.md`)](./docs/components.md)**：当前已交付的 **97 个公开导出项**（78 个 UI/桌面壳组件 + `I18n` / `AppStorage` / `TaskContext` 等 13 个基础设施类）完整速查表
+- **[历史演进设计归档 (`docs/README.md`)](./docs/README.md)**：Phase A ～ Phase V 路线图与多国语架构设计记录
 
 ---
 
@@ -246,7 +252,7 @@ Modern-Fltk/
 │       ├── mod.rs
 │       └── primitives.rs       # fltk::draw 2D 圆角、焦点环、胶囊滚动条与矢量符号原语
 ├── python/modernfltk/
-│   ├── __init__.py             # 92 个公开导出项（73 个 UI/桌面壳组件 + 13 个运行时/并发/国际化/存储类 + 异常体系）
+│   ├── __init__.py             # 97 个公开导出项（78 个 UI/桌面壳组件 + 13 个运行时/并发/国际化/存储类 + 异常体系）
 │   ├── __init__.pyi            # 100% mypy --strict 静态类型存根
 │   └── py.typed                # PEP 561 标记
 ├── examples/
@@ -269,7 +275,8 @@ Modern-Fltk/
     ├── test_i18n.py            # 中/英/日三语词典热切换与自适应排版测试
     ├── test_v1_1_workbench.py  # Sidebar / Drawer / 十万行 DataGrid / CodeBlock / MarkdownView 测试
     ├── test_v1_2_suite.py      # ComboBox / FormField / App.spawn / CommandPalette / AppStorage 测试
-    └── test_real_world_apps.py # 三大实战应用端到端探针测试与 92 项公开 API 100% 覆盖审计
+    ├── test_v1_3_polish.py     # 原生 IME 单元格编辑 / 列宽记忆 / 堆叠 Toast / 圆角 Tooltip / MultiSelect / Steps / Timeline / Transfer 测试
+    └── test_real_world_apps.py # 四大实战应用端到端探针测试与 97 项公开 API 100% 覆盖审计
 ```
 
 **两处结构调整说明**：

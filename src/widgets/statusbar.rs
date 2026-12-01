@@ -237,7 +237,7 @@ impl StatusBar {
     }
 }
 
-/// Non-blocking floating Toast notification overlay rendered inside an open `Window`.
+/// Non-blocking stacked floating Toast notification queue rendered inside an open `Window`.
 #[pyclass(module = "modernfltk", unsendable)]
 pub struct Toast;
 
@@ -265,5 +265,78 @@ impl Toast {
         };
         window.show_toast_overlay(message, accent_kind, duration_ms)?;
         Ok(())
+    }
+
+    #[staticmethod]
+    pub fn clear(window: &crate::widgets::window::Window) -> PyResult<()> {
+        window.clear_toasts()?;
+        Ok(())
+    }
+
+    #[staticmethod]
+    pub fn active_count(window: &crate::widgets::window::Window) -> PyResult<usize> {
+        Ok(window.active_toast_count()?)
+    }
+
+    #[staticmethod]
+    pub fn set_max_visible(window: &crate::widgets::window::Window, count: usize) -> PyResult<()> {
+        window.set_toast_max_visible(count)?;
+        Ok(())
+    }
+}
+
+/// Controller for ModernFltk's rounded 4x4 MSAA theme-aware floating Tooltip bubble.
+#[pyclass(module = "modernfltk", unsendable)]
+pub struct Tooltip;
+
+#[pymethods]
+impl Tooltip {
+    #[staticmethod]
+    #[pyo3(signature = (enabled=true))]
+    pub fn enable(enabled: bool) -> PyResult<()> {
+        runtime::ensure_gui_thread()?;
+        crate::widgets::window::set_global_tooltip_enabled(enabled);
+        Ok(())
+    }
+
+    #[staticmethod]
+    pub fn is_enabled() -> PyResult<bool> {
+        runtime::ensure_gui_thread()?;
+        Ok(crate::widgets::window::is_global_tooltip_enabled())
+    }
+
+    #[staticmethod]
+    pub fn set_delay(delay_ms: u64) -> PyResult<()> {
+        runtime::ensure_gui_thread()?;
+        crate::widgets::window::set_global_tooltip_delay_ms(delay_ms);
+        Ok(())
+    }
+
+    #[staticmethod]
+    pub fn delay_ms() -> PyResult<u64> {
+        runtime::ensure_gui_thread()?;
+        Ok(crate::widgets::window::global_tooltip_delay_ms())
+    }
+
+    #[staticmethod]
+    pub fn show(
+        window: &crate::widgets::window::Window,
+        x: i32,
+        y: i32,
+        text: &str,
+    ) -> PyResult<()> {
+        window.show_tooltip_manual(x, y, text)?;
+        Ok(())
+    }
+
+    #[staticmethod]
+    pub fn hide(window: &crate::widgets::window::Window) -> PyResult<()> {
+        window.hide_tooltip_manual()?;
+        Ok(())
+    }
+
+    #[staticmethod]
+    pub fn active_text(window: &crate::widgets::window::Window) -> PyResult<Option<String>> {
+        Ok(window.active_tooltip_text()?)
     }
 }

@@ -37,6 +37,10 @@ pub struct SplitNode {
     pub widget_id: String,
     pub direction: SplitDirection,
     pub ratio: f64,
+    pub default_ratio: f64,
+    pub saved_uncollapsed_ratio: f64,
+    pub collapsible: bool,
+    pub collapsed_side: Option<u8>,
     pub min_pane_size: i32,
     pub hovered: bool,
     pub dragging: bool,
@@ -93,11 +97,13 @@ impl SplitNode {
     }
 
     pub fn layout_in_rect(this: &Rc<RefCell<Self>>, x: i32, y: i32, w: i32, h: i32) {
-        let (direction, ratio, min_pane, mut outer, mut div, children, is_closed) = {
+        let (direction, ratio, collapsed_side, min_pane, mut outer, mut div, children, is_closed) =
+        {
             let borrow = this.borrow();
             (
                 borrow.direction,
                 borrow.ratio,
+                borrow.collapsed_side,
                 borrow.min_pane_size,
                 borrow.outer_group.clone(),
                 borrow.divider.clone(),
@@ -116,6 +122,7 @@ impl SplitNode {
         }
         if children.len() == 1 {
             div.hide();
+            children[0].set_native_visible(true);
             children[0].apply_rect(x, y, w, h);
             return;
         }
@@ -124,23 +131,59 @@ impl SplitNode {
         match direction {
             SplitDirection::Horizontal => {
                 let avail = (w - DIVIDER_SIZE).max(2);
-                let eff_min = min_pane.min(avail / 2);
-                let first_w = (((avail as f64) * ratio).round() as i32)
-                    .clamp(eff_min, (avail - eff_min).max(eff_min));
-                let second_w = (avail - first_w).max(0);
-                children[0].apply_rect(x, y, first_w, h);
-                div.resize(x + first_w, y, DIVIDER_SIZE, h);
-                children[1].apply_rect(x + first_w + DIVIDER_SIZE, y, second_w, h);
+                match collapsed_side {
+                    Some(0) => {
+                        children[0].set_native_visible(false);
+                        children[1].set_native_visible(true);
+                        div.resize(x, y, DIVIDER_SIZE, h);
+                        children[1].apply_rect(x + DIVIDER_SIZE, y, avail, h);
+                    }
+                    Some(_) => {
+                        children[0].set_native_visible(true);
+                        children[1].set_native_visible(false);
+                        children[0].apply_rect(x, y, avail, h);
+                        div.resize(x + avail, y, DIVIDER_SIZE, h);
+                    }
+                    None => {
+                        children[0].set_native_visible(true);
+                        children[1].set_native_visible(true);
+                        let eff_min = min_pane.min(avail / 2);
+                        let first_w = (((avail as f64) * ratio).round() as i32)
+                            .clamp(eff_min, (avail - eff_min).max(eff_min));
+                        let second_w = (avail - first_w).max(0);
+                        children[0].apply_rect(x, y, first_w, h);
+                        div.resize(x + first_w, y, DIVIDER_SIZE, h);
+                        children[1].apply_rect(x + first_w + DIVIDER_SIZE, y, second_w, h);
+                    }
+                }
             }
             SplitDirection::Vertical => {
                 let avail = (h - DIVIDER_SIZE).max(2);
-                let eff_min = min_pane.min(avail / 2);
-                let first_h = (((avail as f64) * ratio).round() as i32)
-                    .clamp(eff_min, (avail - eff_min).max(eff_min));
-                let second_h = (avail - first_h).max(0);
-                children[0].apply_rect(x, y, w, first_h);
-                div.resize(x, y + first_h, w, DIVIDER_SIZE);
-                children[1].apply_rect(x, y + first_h + DIVIDER_SIZE, w, second_h);
+                match collapsed_side {
+                    Some(0) => {
+                        children[0].set_native_visible(false);
+                        children[1].set_native_visible(true);
+                        div.resize(x, y, w, DIVIDER_SIZE);
+                        children[1].apply_rect(x, y + DIVIDER_SIZE, w, avail);
+                    }
+                    Some(_) => {
+                        children[0].set_native_visible(true);
+                        children[1].set_native_visible(false);
+                        children[0].apply_rect(x, y, w, avail);
+                        div.resize(x, y + avail, w, DIVIDER_SIZE);
+                    }
+                    None => {
+                        children[0].set_native_visible(true);
+                        children[1].set_native_visible(true);
+                        let eff_min = min_pane.min(avail / 2);
+                        let first_h = (((avail as f64) * ratio).round() as i32)
+                            .clamp(eff_min, (avail - eff_min).max(eff_min));
+                        let second_h = (avail - first_h).max(0);
+                        children[0].apply_rect(x, y, w, first_h);
+                        div.resize(x, y + first_h, w, DIVIDER_SIZE);
+                        children[1].apply_rect(x, y + first_h + DIVIDER_SIZE, w, second_h);
+                    }
+                }
             }
         }
         request_widget_redraw(&outer.as_base_widget());
@@ -212,7 +255,7 @@ impl SplitPane {
 #[pymethods]
 impl SplitPane {
     #[new]
-    #[pyo3(signature = (direction="horizontal", ratio=0.35, min_pane_size=80, fill=true, width=None, height=None))]
+    #[pyo3(signature = (direction="horizontal", ratio=0.35, min_pane_size=80, fill=true, width=None, height=None, collapsible=false))]
     pub fn new(
         direction: &str,
         ratio: f64,
@@ -220,6 +263,7 @@ impl SplitPane {
         fill: bool,
         width: Option<i32>,
         height: Option<i32>,
+        collapsible: bool,
     ) -> PyResult<Self> {
         runtime::ensure_gui_thread()?;
         let parsed_dir = SplitDirection::parse(direction)?;
@@ -263,6 +307,10 @@ impl SplitPane {
             widget_id,
             direction: parsed_dir,
             ratio,
+            default_ratio: ratio,
+            saved_uncollapsed_ratio: ratio,
+            collapsible,
+            collapsed_side: None,
             min_pane_size,
             hovered: false,
             dragging: false,
@@ -295,14 +343,45 @@ impl SplitPane {
             } else {
                 palette.border
             };
+            let grip_col = if active {
+                palette.primary
+            } else {
+                palette.muted_foreground
+            };
             match dir {
                 SplitDirection::Horizontal => {
                     let bx = d.x() + (d.w() - 2) / 2;
                     fltk::draw::draw_rect_fill(bx, d.y(), 2, d.h(), bar_col.to_fltk());
+                    if d.h() >= 36 {
+                        let gh = 22;
+                        let gy = d.y() + (d.h() - gh) / 2;
+                        primitives::draw_rounded_box(
+                            d.x() + (d.w() - 4) / 2,
+                            gy,
+                            4,
+                            gh,
+                            2,
+                            grip_col,
+                            None,
+                        );
+                    }
                 }
                 SplitDirection::Vertical => {
                     let by = d.y() + (d.h() - 2) / 2;
                     fltk::draw::draw_rect_fill(d.x(), by, d.w(), 2, bar_col.to_fltk());
+                    if d.w() >= 36 {
+                        let gw = 22;
+                        let gx = d.x() + (d.w() - gw) / 2;
+                        primitives::draw_rounded_box(
+                            gx,
+                            d.y() + (d.h() - 4) / 2,
+                            gw,
+                            4,
+                            2,
+                            grip_col,
+                            None,
+                        );
+                    }
                 }
             }
         });
@@ -337,6 +416,34 @@ impl SplitPane {
                     true
                 }
                 FltkEvent::Push if runtime::ev_mouse_button() == MouseButton::Left => {
+                    let mx = runtime::ev_x();
+                    let my = runtime::ev_y();
+                    if runtime::ev_clicks() {
+                        // Double-click splitter bar: expand if collapsed, else reset to default_ratio!
+                        let maybe_cb = {
+                            let mut n = node_for_handle.borrow_mut();
+                            n.dragging = false;
+                            let target_r = if n.collapsed_side.take().is_some() {
+                                n.saved_uncollapsed_ratio
+                            } else {
+                                n.default_ratio
+                            };
+                            n.ratio = target_r;
+                            n.saved_uncollapsed_ratio = target_r;
+                            Python::with_gil(|py| {
+                                n.on_change
+                                    .as_ref()
+                                    .map(|cb| (cb.clone_ref(py), n.widget_id.clone(), target_r))
+                            })
+                        };
+                        SplitNode::apply_current_split(&node_for_handle);
+                        if let Some((cb, wid, r)) = maybe_cb {
+                            let ev_obj =
+                                Event::new(wid, "change", Some(mx), Some(my)).with_float(r);
+                            runtime::dispatch_event(&cb, ev_obj);
+                        }
+                        return true;
+                    }
                     node_for_handle.borrow_mut().dragging = true;
                     d.redraw();
                     true
@@ -355,19 +462,27 @@ impl SplitPane {
                             n.outer_group.w(),
                             n.outer_group.h(),
                         );
-                        let new_ratio = match n.direction {
-                            SplitDirection::Horizontal => {
-                                ((mx - rx) as f64 / (rw.max(1) as f64)).clamp(0.08, 0.92)
-                            }
-                            SplitDirection::Vertical => {
-                                ((my - ry) as f64 / (rh.max(1) as f64)).clamp(0.08, 0.92)
-                            }
+                        let (rel, total) = match n.direction {
+                            SplitDirection::Horizontal => (mx - rx, rw.max(1)),
+                            SplitDirection::Vertical => (my - ry, rh.max(1)),
                         };
-                        n.ratio = new_ratio;
+                        let reported_ratio = if n.collapsible && rel <= 26 {
+                            n.collapsed_side = Some(0);
+                            0.0
+                        } else if n.collapsible && rel >= total - 26 {
+                            n.collapsed_side = Some(1);
+                            1.0
+                        } else {
+                            n.collapsed_side = None;
+                            let new_ratio = (rel as f64 / (total as f64)).clamp(0.08, 0.92);
+                            n.ratio = new_ratio;
+                            n.saved_uncollapsed_ratio = new_ratio;
+                            new_ratio
+                        };
                         Python::with_gil(|py| {
-                            n.on_change
-                                .as_ref()
-                                .map(|cb| (cb.clone_ref(py), n.widget_id.clone(), new_ratio))
+                            n.on_change.as_ref().map(|cb| {
+                                (cb.clone_ref(py), n.widget_id.clone(), reported_ratio)
+                            })
                         })
                     };
                     SplitNode::apply_current_split(&node_for_handle);
@@ -452,7 +567,12 @@ impl SplitPane {
     #[getter]
     pub fn ratio(&self) -> PyResult<f64> {
         self.ensure_alive()?;
-        Ok(self.node.borrow().ratio)
+        let n = self.node.borrow();
+        Ok(match n.collapsed_side {
+            Some(0) => 0.0,
+            Some(_) => 1.0,
+            None => n.ratio,
+        })
     }
 
     pub fn set_ratio<'py>(slf: Bound<'py, Self>, ratio: f64) -> PyResult<Bound<'py, Self>> {
@@ -465,10 +585,89 @@ impl SplitPane {
         {
             let this = slf.borrow();
             this.ensure_alive()?;
-            this.node.borrow_mut().ratio = ratio;
+            {
+                let mut n = this.node.borrow_mut();
+                n.collapsed_side = None;
+                n.ratio = ratio;
+                n.saved_uncollapsed_ratio = ratio;
+            }
             SplitNode::apply_current_split(&this.node);
         }
         Ok(slf)
+    }
+
+    #[pyo3(signature = (enabled=true))]
+    pub fn collapsible<'py>(slf: Bound<'py, Self>, enabled: bool) -> PyResult<Bound<'py, Self>> {
+        {
+            let this = slf.borrow();
+            this.ensure_alive()?;
+            this.node.borrow_mut().collapsible = enabled;
+        }
+        Ok(slf)
+    }
+
+    #[pyo3(signature = (side="first"))]
+    pub fn collapse<'py>(slf: Bound<'py, Self>, side: &str) -> PyResult<Bound<'py, Self>> {
+        let side_idx = match side.trim().to_ascii_lowercase().as_str() {
+            "first" | "left" | "top" | "0" => 0u8,
+            "second" | "right" | "bottom" | "1" => 1u8,
+            other => {
+                return Err(MfltkError::Layout(format!(
+                    "Invalid SplitPane.collapse side '{other}': expected 'first' or 'second'."
+                ))
+                .into());
+            }
+        };
+        {
+            let this = slf.borrow();
+            this.ensure_alive()?;
+            {
+                let mut n = this.node.borrow_mut();
+                if n.collapsed_side.is_none() {
+                    n.saved_uncollapsed_ratio = n.ratio;
+                }
+                n.collapsed_side = Some(side_idx);
+            }
+            SplitNode::apply_current_split(&this.node);
+        }
+        Ok(slf)
+    }
+
+    pub fn expand<'py>(slf: Bound<'py, Self>) -> PyResult<Bound<'py, Self>> {
+        {
+            let this = slf.borrow();
+            this.ensure_alive()?;
+            {
+                let mut n = this.node.borrow_mut();
+                if n.collapsed_side.take().is_some() {
+                    n.ratio = n.saved_uncollapsed_ratio;
+                }
+            }
+            SplitNode::apply_current_split(&this.node);
+        }
+        Ok(slf)
+    }
+
+    pub fn reset<'py>(slf: Bound<'py, Self>) -> PyResult<Bound<'py, Self>> {
+        {
+            let this = slf.borrow();
+            this.ensure_alive()?;
+            {
+                let mut n = this.node.borrow_mut();
+                n.collapsed_side = None;
+                let def_r = n.default_ratio;
+                n.ratio = def_r;
+                n.saved_uncollapsed_ratio = def_r;
+            }
+            SplitNode::apply_current_split(&this.node);
+        }
+        Ok(slf)
+    }
+
+    #[getter]
+    pub fn is_collapsed(&self) -> PyResult<bool> {
+        self.ensure_alive()?;
+        Ok(self.node.borrow().collapsed_side.is_some())
     }
 
     pub fn on_change<'py>(

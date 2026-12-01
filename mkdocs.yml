@@ -1,0 +1,111 @@
+site_name: ModernFltk 官方文档
+site_description: 基于 Rust fltk-rs 与 Python PyO3 构建的现代跨平台桌面 GUI 框架
+site_author: JunjieDuan
+site_url: https://junjieduan.github.io/Modern-Fltk/
+repo_url: https://github.com/JunjieDuan/Modern-Fltk
+repo_name: JunjieDuan/Modern-Fltk
+edit_uri: blob/main/docs/
+
+exclude_docs: |
+  README.md
+  roadmap-v1.md
+  roadmap-v1.1.md
+  roadmap-v1.2.md
+  i18n-design.md
+
+theme:
+  name: material
+  language: zh
+  palette:
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: indigo
+      accent: blue
+      toggle:
+        icon: material/weather-sunny
+        name: 切换至浅色阅读模式
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: indigo
+      accent: blue
+      toggle:
+        icon: material/weather-night
+        name: 切换至深色阅读模式
+  features:
+    - navigation.tabs
+    - navigation.tabs.sticky
+    - navigation.sections
+    - navigation.expand
+    - navigation.top
+    - navigation.footer
+    - toc.follow
+    - search.suggest
+    - search.highlight
+    - content.code.copy
+    - content.code.annotate
+    - content.tabs.link
+
+extra_css:
+  - stylesheets/extra.css
+
+plugins:
+  - search:
+      lang:
+        - zh
+        - en
+
+markdown_extensions:
+  - admonition
+  - attr_list
+  - def_list
+  - md_in_html
+  - tables
+  - toc:
+      permalink: true
+      toc_depth: 3
+  - pymdownx.details
+  - pymdownx.highlight:
+      anchor_linenums: true
+      line_spans: __span
+      pygments_lang_class: true
+  - pymdownx.inlinehilite
+  - pymdownx.keys
+  - pymdownx.snippets
+  - pymdownx.superfences
+  - pymdownx.tabbed:
+      alternate_style: true
+
+nav:
+  - 首页: index.md
+  - 快速上手:
+      - 环境安装与构建: getting-started/installation.md
+      - 5 分钟快速入门: getting-started/quickstart.md
+      - 核心理念与通用协议: getting-started/core-concepts.md
+  - 核心指南:
+      - 主题系统与自定义配色: guides/theming.md
+      - 声明式布局引擎详解: guides/layout.md
+      - 响应式状态与多线程并发: guides/state-and-async.md
+      - 多国语国际化与热切换: guides/i18n.md
+      - 桌面壳集成与状态持久化: guides/storage-and-desktop.md
+      - 自动化测试与 EXE 打包: guides/testing-and-packaging.md
+  - 组件详解:
+      - 组件全景速查索引: components/overview.md
+      - 01. 窗口与桌面系统壳: components/window-and-shell.md
+      - 02. 布局与分栏容器: components/layout.md
+      - 03. 文本排版、图标与头像: components/typography-and-media.md
+      - 04. 按钮与分段控制器: components/buttons.md
+      - 05. 文本、数值与标签输入: components/inputs.md
+      - 06. 开关、单选与可搜索多选: components/selection.md
+      - 07. 滑块与日期/时间/路径选择器: components/pickers-and-sliders.md
+      - 08. 表单校验与双栏穿梭框: components/forms-and-transfer.md
+      - 09. 导航栏、分页、步骤条与时间轴: components/navigation.md
+      - 10. 抽屉、命令面板与通知反馈: components/overlays-and-feedback.md
+      - 11. 数据网格 DataGrid、表格与树: components/tables-and-trees.md
+      - 12. Dashboard 图表与监控大屏: components/charts.md
+      - 13. 代码高亮、Markdown 与 2D 画布: components/code-markdown-canvas.md
+  - 实战项目案例:
+      - 四大旗舰桌面工程拆解: showcase/index.md
+  - API 与底层架构:
+      - 97 项导出符号与 Event 字典: reference/api-index.md
+      - 已实现组件矩阵总表: components.md
+      - Rust/PyO3 架构与 17 条工程铁律: architecture.md

@@ -363,18 +363,15 @@ pub fn sync_locale_font(locale: &str) {
         }
     });
 }
-/// Synchronizes global FLTK Tooltip colors, font, margins, and hover timing with Design Tokens.
+/// Synchronizes global FLTK Tooltip state with ModernFltk's custom rounded 4x4 MSAA Tooltip engine.
+/// Native Win95-bordered `Fl_Tooltip` popups are disabled because `Window` renders sleek, rounded,
+/// theme-aware floating tooltip bubbles directly inside the window compositor.
 pub fn sync_tooltip_theme(tokens: &ThemeTokens) {
-    Tooltip::enable(true);
+    Tooltip::enable(false);
     Tooltip::set_color(tokens.card.to_fltk());
     Tooltip::set_text_color(tokens.card_foreground.to_fltk());
     Tooltip::set_font(Font::Helvetica);
     Tooltip::set_font_size(12);
-    Tooltip::set_margin_width(10);
-    Tooltip::set_margin_height(6);
-    Tooltip::set_wrap_width(320);
-    Tooltip::set_delay(0.35);
-    Tooltip::set_hoverdelay(0.15);
 }
 
 /// Initializes native platform UI & monospace typography slots when `App` starts.

@@ -90,8 +90,46 @@ struct ActiveTextEdit {
     vis_row: usize,
     col: usize,
     old_value: String,
-    draft: String,
-    select_all: bool,
+}
+
+#[derive(Clone)]
+struct InlineCellEditor {
+    group: fltk::group::Group,
+    input: fltk::input::Input,
+}
+
+fn style_inline_editor_input(inp: &mut fltk::input::Input, pal: &ThemeTokens) {
+    inp.set_frame(FrameType::FlatBox);
+    inp.set_color(pal.input_bg.to_fltk());
+    inp.set_text_color(pal.foreground.to_fltk());
+    inp.set_cursor_color(pal.primary.to_fltk());
+    inp.set_selection_color(pal.text_selection_bg().to_fltk());
+    inp.set_text_font(Font::Helvetica);
+    inp.set_text_size(13);
+}
+
+fn prev_utf8_boundary(s: &str, byte_pos: usize) -> usize {
+    let mut p = byte_pos.min(s.len());
+    if p == 0 {
+        return 0;
+    }
+    p -= 1;
+    while p > 0 && !s.is_char_boundary(p) {
+        p -= 1;
+    }
+    p
+}
+
+fn next_utf8_boundary(s: &str, byte_pos: usize) -> usize {
+    let mut p = byte_pos.min(s.len());
+    if p >= s.len() {
+        return s.len();
+    }
+    p += 1;
+    while p < s.len() && !s.is_char_boundary(p) {
+        p += 1;
+    }
+    p
 }
 
 enum GridBackingStore {
@@ -113,6 +151,9 @@ struct DataGridState {
     column_badges: HashMap<usize, HashMap<String, String>>,
     column_actions: HashMap<usize, Vec<GridActionSpec>>,
     column_weights: Option<Vec<f32>>,
+    user_col_widths: Option<Vec<i32>>,
+    last_applied_col_widths: Vec<i32>,
+    last_applied_table_w: i32,
     column_aligns: Vec<Align>,
     selection_mode: GridSelectionMode,
     checked_backing_rows: HashSet<usize>,
@@ -304,6 +345,32 @@ struct GridColumnPlan {
     has_row_num: bool,
     num_data: usize,
     weights: Option<Vec<f32>>,
+    user_widths: Option<Vec<i32>>,
+    last_table_w: i32,
+}
+
+fn capture_user_resized_columns(tbl: &TableRow, state: &Rc<RefCell<DataGridState>>) {
+    let Ok(mut st) = state.try_borrow_mut() else {
+        return;
+    };
+    let expected_total = st.total_table_cols();
+    let num_data = st.headers.len();
+    if tbl.was_deleted()
+        || tbl.cols() != expected_total as i32
+        || st.last_applied_col_widths.len() != num_data
+        || num_data == 0
+    {
+        return;
+    }
+    let prefix = st.prefix_col_count() as i32;
+    let mut live = Vec::with_capacity(num_data);
+    for c in 0..num_data {
+        live.push(tbl.col_width(prefix + (c as i32)).max(36));
+    }
+    if live != st.last_applied_col_widths {
+        st.last_applied_col_widths = live.clone();
+        st.user_col_widths = Some(live);
+    }
 }
 
 fn distribute_grid_columns_from_state(tbl: &mut TableRow, total_w: i32, state: &Rc<RefCell<DataGridState>>) {
@@ -315,6 +382,8 @@ fn distribute_grid_columns_from_state(tbl: &mut TableRow, total_w: i32, state: &
             has_row_num: st.show_row_numbers,
             num_data: st.headers.len(),
             weights: st.column_weights.clone(),
+            user_widths: st.user_col_widths.clone(),
+            last_table_w: st.last_applied_table_w,
         }
     };
     if plan.total_cols == 0 {
@@ -331,7 +400,7 @@ fn distribute_grid_columns_from_state(tbl: &mut TableRow, total_w: i32, state: &
         prefix_w += 40;
         col_cursor += 1;
     }
-    if plan.has_row_num {
+    if plan.show_row_num_flag() {
         tbl.set_col_width(col_cursor, 52);
         prefix_w += 52;
         col_cursor += 1;
@@ -342,6 +411,43 @@ fn distribute_grid_columns_from_state(tbl: &mut TableRow, total_w: i32, state: &
         return;
     }
     let avail = (total_w - 14 - prefix_w).max((num_data as i32) * 52);
+    let mut applied = Vec::with_capacity(num_data);
+
+    if let Some(uws) = plan.user_widths.filter(|v| v.len() == num_data) {
+        let user_sum: i32 = uws.iter().map(|&v| v.max(36)).sum();
+        let old_avail = (plan.last_table_w - 14 - prefix_w).max((num_data as i32) * 52);
+        let same_width = (total_w - plan.last_table_w).abs() <= 2;
+        let intentional_overflow = user_sum > old_avail + 8;
+        if same_width || intentional_overflow || user_sum <= 0 {
+            for (c, &w_px) in uws.iter().enumerate() {
+                let cw = w_px.max(36);
+                tbl.set_col_width(col_cursor + (c as i32), cw);
+                applied.push(cw);
+            }
+        } else {
+            let mut used = 0i32;
+            for (c, &w_px) in uws.iter().enumerate() {
+                let cw = if c + 1 == num_data {
+                    (avail - used).max(40)
+                } else {
+                    let scaled = ((avail as f64) * (f64::from(w_px.max(36)) / f64::from(user_sum)))
+                        .round() as i32;
+                    let clamped = scaled.max(40);
+                    used += clamped;
+                    clamped
+                };
+                tbl.set_col_width(col_cursor + (c as i32), cw);
+                applied.push(cw);
+            }
+        }
+        if let Ok(mut st) = state.try_borrow_mut() {
+            st.user_col_widths = Some(applied.clone());
+            st.last_applied_col_widths = applied;
+            st.last_applied_table_w = total_w;
+        }
+        return;
+    }
+
     if let Some(ws) = plan.weights.as_deref().filter(|w| w.len() == num_data) {
         let sum_w: f32 = ws.iter().map(|v| v.max(0.01)).sum();
         let mut used = 0i32;
@@ -355,6 +461,7 @@ fn distribute_grid_columns_from_state(tbl: &mut TableRow, total_w: i32, state: &
                 clamped
             };
             tbl.set_col_width(col_cursor + (c as i32), cw);
+            applied.push(cw);
         }
     } else {
         let each = avail / (num_data as i32);
@@ -365,7 +472,18 @@ fn distribute_grid_columns_from_state(tbl: &mut TableRow, total_w: i32, state: &
                 each.max(52)
             };
             tbl.set_col_width(col_cursor + (c as i32), cw);
+            applied.push(cw);
         }
+    }
+    if let Ok(mut st) = state.try_borrow_mut() {
+        st.last_applied_col_widths = applied;
+        st.last_applied_table_w = total_w;
+    }
+}
+
+impl GridColumnPlan {
+    fn show_row_num_flag(&self) -> bool {
+        self.has_row_num
     }
 }
 
@@ -481,10 +599,15 @@ fn resolve_action_button_colors(
 
 fn commit_and_hide_editor(
     state: &Rc<RefCell<DataGridState>>,
-    editor: &mut fltk::widget::Widget,
+    editor: &mut InlineCellEditor,
     table: &mut TableRow,
     apply_change: bool,
 ) {
+    let live_draft = if !editor.input.was_deleted() {
+        editor.input.value()
+    } else {
+        String::new()
+    };
     let commit_payload = {
         let Ok(mut st) = state.try_borrow_mut() else {
             return;
@@ -492,15 +615,14 @@ fn commit_and_hide_editor(
         let Some(edit) = st.active_edit.take() else {
             return;
         };
-        if apply_change && edit.draft != edit.old_value {
-            let new_val = edit.draft.clone();
-            let _ = st.set_cell_value(edit.vis_row, edit.col, new_val.clone());
+        if apply_change && live_draft != edit.old_value {
+            let _ = st.set_cell_value(edit.vis_row, edit.col, live_draft.clone());
             Python::with_gil(|py| {
                 Some((
                     edit.vis_row,
                     edit.col,
                     edit.old_value,
-                    new_val,
+                    live_draft,
                     st.on_cell_edit.as_ref().map(|c| c.clone_ref(py)),
                     st.widget_id.clone(),
                 ))
@@ -510,8 +632,8 @@ fn commit_and_hide_editor(
         }
     };
 
-    if !editor.was_deleted() {
-        editor.hide();
+    if !editor.group.was_deleted() {
+        editor.group.hide();
     }
     if !table.was_deleted() {
         request_widget_redraw(&table.as_base_widget());
@@ -564,7 +686,7 @@ fn compute_cell_rect_fallback(
 
 fn begin_cell_edit(
     state: &Rc<RefCell<DataGridState>>,
-    editor: &mut fltk::widget::Widget,
+    editor: &mut InlineCellEditor,
     table: &mut TableRow,
     win_id: u64,
     vis_row: usize,
@@ -666,31 +788,40 @@ fn begin_cell_edit(
         return true;
     }
 
-    // Case 2: Single reusable floating inline text editor!
+    // Case 2: Single reusable native `Fl_Input` inline text editor (full IME + cursor + clipboard)!
     {
         let mut st = state.borrow_mut();
         st.active_edit = Some(ActiveTextEdit {
             vis_row,
             col,
             old_value: cur_val.clone(),
-            draft: cur_val,
-            select_all: true,
         });
     }
-    editor.resize(cx + 2, cy + 2, (cw - 4).max(24), (ch - 4).max(20));
-    editor.show();
-    let _ = editor.take_focus();
-    request_widget_redraw(editor);
+    let gx = cx + 2;
+    let gy = cy + 2;
+    let gw = (cw - 4).max(24);
+    let gh = (ch - 4).max(20);
+    editor.group.resize(gx, gy, gw, gh);
+    editor
+        .input
+        .resize(gx + 6, gy + 2, (gw - 12).max(12), (gh - 4).max(14));
+    editor.input.set_value(&cur_val);
+    let _ = editor.input.set_position(cur_val.len() as i32);
+    let _ = editor.input.set_mark(0);
+    editor.group.show();
+    editor.input.show();
+    let _ = editor.input.take_focus();
+    request_widget_redraw(&editor.group.as_base_widget());
     true
 }
 
 /// High-capacity virtualized & inline-editable data grid (`100,000+` rows at 60fps via indirect
-/// index sorting + viewport-only cell rendering + single reusable floating text/enum cell editor).
+/// index sorting + viewport-only cell rendering + single reusable native IME-capable cell editor).
 #[pyclass(module = "modernfltk", unsendable)]
 pub struct DataGrid {
     outer_group: fltk::group::Group,
     table: TableRow,
-    editor: fltk::widget::Widget,
+    editor: InlineCellEditor,
     state: Rc<RefCell<DataGridState>>,
     constraints: Rc<RefCell<LayoutConstraints>>,
     parent: ContainerFrame,
@@ -770,6 +901,9 @@ impl DataGrid {
             column_badges: HashMap::new(),
             column_actions: HashMap::new(),
             column_weights: None,
+            user_col_widths: None,
+            last_applied_col_widths: Vec::new(),
+            last_applied_table_w: iw,
             selection_mode: sel_mode,
             checked_backing_rows: HashSet::new(),
             show_row_numbers: row_numbers,
@@ -798,6 +932,7 @@ impl DataGrid {
         }));
 
         let mut table = TableRow::new(0, 0, iw, ih, None);
+        table.super_handle_first(false);
         style_datagrid_chrome(&mut table, &palette);
         table.set_trigger(CallbackTrigger::Release | CallbackTrigger::Changed);
         table.set_type(TableRowSelectMode::Single);
@@ -811,10 +946,19 @@ impl DataGrid {
         distribute_grid_columns_from_state(&mut table, iw, &state);
         table.end();
 
-        let mut editor = fltk::widget::Widget::new(0, 0, 80, 28, None);
-        editor.set_frame(FrameType::NoBox);
-        editor.visible_focus(true);
-        editor.hide();
+        let mut ed_group = fltk::group::Group::new(0, 0, 80, 28, None);
+        ed_group.set_frame(FrameType::NoBox);
+        ed_group.super_draw(false);
+        ed_group.make_resizable(false);
+        let mut ed_input = fltk::input::Input::new(6, 2, 68, 24, None);
+        ed_input.super_handle_first(false);
+        style_inline_editor_input(&mut ed_input, &palette);
+        ed_group.end();
+        ed_group.hide();
+        let mut editor = InlineCellEditor {
+            group: ed_group,
+            input: ed_input,
+        };
 
         outer_group.end();
         fltk::group::Group::set_current(None::<&fltk::group::Group>);
@@ -824,6 +968,7 @@ impl DataGrid {
         let mut ed_for_scroll = editor.clone();
         table.draw(move |t| {
             let pal = runtime::current_theme_unchecked();
+            capture_user_resized_columns(t, &st_tbl_post);
             let vbar = t.scrollbar();
             let hbar = t.hscrollbar();
             let cur_sy = vbar.value() as i32;
@@ -994,7 +1139,7 @@ impl DataGrid {
                                     bsz,
                                     4,
                                     pal.input_bg,
-                                    Some(pal.border),
+                                    Some(pal.muted_foreground.blend(pal.border, 70)),
                                 );
                             }
                         } else if sel_mode == GridSelectionMode::Radio {
@@ -1137,136 +1282,214 @@ impl DataGrid {
             _ => {}
         });
 
-        // Floating single-instance inline text editor draw & handle
+        let win_id = lifecycle.window_id;
+
+        // Floating single-instance native `Fl_Input` inline text editor draw & handle (IME + selection + Tab!)
         let st_ed_draw = Rc::clone(&state);
-        editor.draw(move |ed| {
-            let pal = runtime::current_theme_unchecked();
-            let st = st_ed_draw.borrow();
-            let Some(ref active) = st.active_edit else {
+        let ed_inp_for_draw = editor.input.clone();
+        editor.group.draw(move |ed_grp| {
+            let is_active = st_ed_draw
+                .try_borrow()
+                .map(|st| st.active_edit.is_some())
+                .unwrap_or(false);
+            if !is_active {
                 return;
-            };
-            let (ex, ey, ew, eh) = (ed.x(), ed.y(), ed.w(), ed.h());
-            primitives::draw_rounded_box(
+            }
+            let pal = runtime::current_theme_unchecked();
+            let (ex, ey, ew, eh) = (ed_grp.x(), ed_grp.y(), ed_grp.w(), ed_grp.h());
+            let r = pal.radius_small.min(5);
+            primitives::set_ambient_surface(pal.card);
+            primitives::draw_rounded_box(ex, ey, ew, eh, r, pal.input_bg, Some(pal.focus_ring));
+            primitives::draw_focus_ring_with_fill(
                 ex,
                 ey,
                 ew,
                 eh,
-                pal.radius_small.min(5),
+                r,
+                pal.focus_ring,
                 pal.input_bg,
-                Some(pal.focus_ring),
             );
-            draw::push_clip(ex + 2, ey + 1, (ew - 4).max(1), (eh - 2).max(1));
-            draw::set_font(Font::Helvetica, 13);
-            let (tw, _) = draw::measure(&active.draft, false);
-            if active.select_all && !active.draft.is_empty() {
-                let sel_w = tw.max(6).min(ew - 14);
-                draw::draw_rect_fill(
-                    ex + 7,
-                    ey + 4,
-                    sel_w + 2,
-                    (eh - 8).max(8),
-                    pal.primary.blend(pal.input_bg, 90).to_fltk(),
-                );
+            let mut child_w = ed_inp_for_draw.as_base_widget();
+            if !child_w.was_deleted() {
+                ed_grp.draw_child(&mut child_w);
             }
-            primitives::draw_label_text(
-                &active.draft,
-                ex + 8,
-                ey,
-                (ew - 16).max(4),
-                eh,
-                Font::Helvetica,
-                13,
-                pal.foreground,
-                Align::Left | Align::Inside | Align::Clip,
-            );
-            let caret_x = (ex + 8 + tw.max(0)).min(ex + ew - 6);
-            draw::draw_rect_fill(caret_x, ey + 5, 2, (eh - 10).max(8), pal.primary.to_fltk());
-            draw::pop_clip();
         });
 
         let st_ed_handle = Rc::clone(&state);
         let mut tbl_for_ed = table.clone();
-        editor.handle(move |ed, ev| match ev {
-            FltkEvent::Focus | FltkEvent::Enter | FltkEvent::Move => true,
-            FltkEvent::Push => {
-                if let Some(ref mut act) = st_ed_handle.borrow_mut().active_edit {
-                    act.select_all = false;
-                }
-                let _ = ed.take_focus();
-                request_widget_redraw(ed);
-                true
+        let mut ed_clone_for_inp = editor.clone();
+        editor.input.handle(move |inp, ev| match ev {
+            FltkEvent::Focus => {
+                request_widget_redraw(&ed_clone_for_inp.group.as_base_widget());
+                false
             }
             FltkEvent::Unfocus => {
-                commit_and_hide_editor(&st_ed_handle, ed, &mut tbl_for_ed, true);
-                true
+                commit_and_hide_editor(&st_ed_handle, &mut ed_clone_for_inp, &mut tbl_for_ed, true);
+                false
             }
             FltkEvent::KeyDown => {
                 let key = runtime::ev_key();
                 let mods = runtime::ev_state();
                 let ctrl = (mods.bits() & Shortcut::Ctrl.bits()) != 0;
+                let shift = (mods.bits() & Shortcut::Shift.bits()) != 0;
 
-                if key == Key::Enter || key == Key::KPEnter || key == Key::Tab {
-                    commit_and_hide_editor(&st_ed_handle, ed, &mut tbl_for_ed, true);
+                if key == Key::Enter || key == Key::KPEnter {
+                    commit_and_hide_editor(
+                        &st_ed_handle,
+                        &mut ed_clone_for_inp,
+                        &mut tbl_for_ed,
+                        true,
+                    );
                     return true;
                 }
                 if key == Key::Escape {
-                    commit_and_hide_editor(&st_ed_handle, ed, &mut tbl_for_ed, false);
+                    commit_and_hide_editor(
+                        &st_ed_handle,
+                        &mut ed_clone_for_inp,
+                        &mut tbl_for_ed,
+                        false,
+                    );
                     return true;
                 }
-                if ctrl && (key.bits() == b'a' as i32 || key.bits() == b'A' as i32) {
-                    if let Some(ref mut act) = st_ed_handle.borrow_mut().active_edit {
-                        act.select_all = true;
-                    }
-                    request_widget_redraw(ed);
-                    return true;
-                }
-                if key == Key::BackSpace || key == Key::Delete {
-                    {
-                        let mut st = st_ed_handle.borrow_mut();
-                        if let Some(ref mut act) = st.active_edit {
-                            if act.select_all {
-                                act.draft.clear();
-                                act.select_all = false;
+                if key == Key::Tab {
+                    let next_target = {
+                        let st = st_ed_handle.borrow();
+                        st.active_edit.as_ref().and_then(|act| {
+                            let mut text_cols: Vec<usize> = st
+                                .editable_cols
+                                .iter()
+                                .copied()
+                                .filter(|c| !st.column_editors.contains_key(c))
+                                .collect();
+                            text_cols.sort_unstable();
+                            let pos = text_cols.iter().position(|&c| c == act.col)?;
+                            let next_col = if shift {
+                                pos.checked_sub(1).and_then(|i| text_cols.get(i).copied())
                             } else {
-                                act.draft.pop();
-                            }
-                        }
+                                text_cols.get(pos + 1).copied()
+                            };
+                            next_col.map(|nc| (act.vis_row, nc))
+                        })
+                    };
+                    commit_and_hide_editor(
+                        &st_ed_handle,
+                        &mut ed_clone_for_inp,
+                        &mut tbl_for_ed,
+                        true,
+                    );
+                    if let Some((vr, nc)) = next_target {
+                        let _ = begin_cell_edit(
+                            &st_ed_handle,
+                            &mut ed_clone_for_inp,
+                            &mut tbl_for_ed,
+                            win_id,
+                            vr,
+                            nc,
+                        );
                     }
-                    request_widget_redraw(ed);
                     return true;
                 }
 
-                let typed = if runtime::is_simulating_event() {
-                    let bits = key.bits();
-                    if (32..=126).contains(&bits) && !ctrl {
-                        (bits as u8 as char).to_string()
+                // In live OS event loop, delegate all character input, IME composition/candidates,
+                // cursor navigation, mouse selection, and Ctrl+C/V/X/Z to native C++ Fl_Input!
+                if !runtime::is_simulating_event() {
+                    return false;
+                }
+
+                // Deterministic synthetic key path for headless `Window.simulate_key(...)` tests:
+                let cur_text = inp.value();
+                let p = (inp.position().max(0) as usize).min(cur_text.len());
+                let m = (inp.mark().max(0) as usize).min(cur_text.len());
+                let beg = p.min(m);
+                let end = p.max(m);
+
+                if ctrl && (key.bits() == b'a' as i32 || key.bits() == b'A' as i32) {
+                    let _ = inp.set_position(cur_text.len() as i32);
+                    let _ = inp.set_mark(0);
+                    request_widget_redraw(&ed_clone_for_inp.group.as_base_widget());
+                    return true;
+                }
+                if key == Key::Left {
+                    let next_p = if beg != end && !shift {
+                        beg
                     } else {
-                        String::new()
+                        prev_utf8_boundary(&cur_text, p)
+                    };
+                    let _ = inp.set_position(next_p as i32);
+                    if !shift {
+                        let _ = inp.set_mark(next_p as i32);
                     }
-                } else {
-                    fltk::app::event_text()
-                };
-                if !typed.is_empty() && !ctrl {
-                    let mut st = st_ed_handle.borrow_mut();
-                    if let Some(ref mut act) = st.active_edit {
-                        if act.select_all {
-                            act.draft.clear();
-                            act.select_all = false;
-                        }
-                        for ch in typed.chars().filter(|c| !c.is_control()) {
-                            act.draft.push(ch);
-                        }
+                    request_widget_redraw(&ed_clone_for_inp.group.as_base_widget());
+                    return true;
+                }
+                if key == Key::Right {
+                    let next_p = if beg != end && !shift {
+                        end
+                    } else {
+                        next_utf8_boundary(&cur_text, p)
+                    };
+                    let _ = inp.set_position(next_p as i32);
+                    if !shift {
+                        let _ = inp.set_mark(next_p as i32);
                     }
-                    drop(st);
-                    request_widget_redraw(ed);
+                    request_widget_redraw(&ed_clone_for_inp.group.as_base_widget());
+                    return true;
+                }
+                if key == Key::Home {
+                    let _ = inp.set_position(0);
+                    if !shift {
+                        let _ = inp.set_mark(0);
+                    }
+                    request_widget_redraw(&ed_clone_for_inp.group.as_base_widget());
+                    return true;
+                }
+                if key == Key::End {
+                    let len_i = cur_text.len() as i32;
+                    let _ = inp.set_position(len_i);
+                    if !shift {
+                        let _ = inp.set_mark(len_i);
+                    }
+                    request_widget_redraw(&ed_clone_for_inp.group.as_base_widget());
+                    return true;
+                }
+                if key == Key::BackSpace {
+                    if beg != end {
+                        let _ = inp.replace(beg as i32, end as i32, "");
+                    } else if p > 0 {
+                        let prev_b = prev_utf8_boundary(&cur_text, p);
+                        let _ = inp.replace(prev_b as i32, p as i32, "");
+                    }
+                    request_widget_redraw(&ed_clone_for_inp.group.as_base_widget());
+                    return true;
+                }
+                if key == Key::Delete {
+                    if beg != end {
+                        let _ = inp.replace(beg as i32, end as i32, "");
+                    } else if p < cur_text.len() {
+                        let next_b = next_utf8_boundary(&cur_text, p);
+                        let _ = inp.replace(p as i32, next_b as i32, "");
+                    }
+                    request_widget_redraw(&ed_clone_for_inp.group.as_base_widget());
+                    return true;
+                }
+
+                let bits = key.bits();
+                if (32..=126).contains(&bits) && !ctrl {
+                    let raw_ch = bits as u8 as char;
+                    let ch = if shift {
+                        raw_ch.to_ascii_uppercase()
+                    } else {
+                        raw_ch
+                    };
+                    let ch_s = ch.to_string();
+                    let _ = inp.replace(beg as i32, end as i32, &ch_s);
+                    request_widget_redraw(&ed_clone_for_inp.group.as_base_widget());
                     return true;
                 }
                 true
             }
             _ => false,
         });
-
-        let win_id = lifecycle.window_id;
         let st_cb = Rc::clone(&state);
         let mut ed_for_cb = editor.clone();
         table.set_callback(move |t| match t.callback_context() {
@@ -1925,6 +2148,7 @@ impl DataGrid {
                 let mut tbl = tbl_relayout.clone();
                 commit_and_hide_editor(&st_relayout, &mut ed, &mut tbl, true);
                 if !tbl.was_deleted() {
+                    capture_user_resized_columns(&tbl, &st_relayout);
                     tbl.resize(x, y, w, h);
                     distribute_grid_columns_from_state(&mut tbl, w, &st_relayout);
                 }
@@ -1932,10 +2156,14 @@ impl DataGrid {
         ))?;
 
         let mut tbl_theme = table.clone();
+        let mut ed_inp_theme = editor.input.clone();
         runtime::register_window_refresh_hook(win_id, move |tokens| {
             if !tbl_theme.was_deleted() {
                 style_datagrid_chrome(&mut tbl_theme, tokens);
                 tbl_theme.redraw();
+            }
+            if !ed_inp_theme.was_deleted() {
+                style_inline_editor_input(&mut ed_inp_theme, tokens);
             }
         })?;
 
@@ -2331,7 +2559,112 @@ impl DataGrid {
                 ))
                 .into());
             }
-            this.state.borrow_mut().column_weights = Some(weights);
+            {
+                let mut st = this.state.borrow_mut();
+                st.column_weights = Some(weights);
+                st.user_col_widths = None;
+            }
+            let mut tbl = this.table.clone();
+            let cur_w = tbl.w();
+            distribute_grid_columns_from_state(&mut tbl, cur_w, &this.state);
+            tbl.redraw();
+        }
+        Ok(slf)
+    }
+
+    #[getter]
+    pub fn column_widths(&self) -> PyResult<Vec<i32>> {
+        self.ensure_alive()?;
+        capture_user_resized_columns(&self.table, &self.state);
+        let st = self.state.borrow();
+        let prefix = st.prefix_col_count() as i32;
+        let n = st.headers.len();
+        Ok((0..n)
+            .map(|c| self.table.col_width(prefix + (c as i32)))
+            .collect())
+    }
+
+    pub fn set_column_width<'py>(
+        slf: Bound<'py, Self>,
+        col: usize,
+        width: i32,
+    ) -> PyResult<Bound<'py, Self>> {
+        if width < 36 {
+            return Err(MfltkError::Layout(format!(
+                "DataGrid.set_column_width must be >= 36, got {width}."
+            ))
+            .into());
+        }
+        {
+            let this = slf.borrow();
+            this.ensure_alive()?;
+            capture_user_resized_columns(&this.table, &this.state);
+            let prefix = {
+                let mut st = this.state.borrow_mut();
+                let ncols = st.headers.len();
+                if col >= ncols {
+                    return Err(MfltkError::Layout(format!(
+                        "DataGrid.set_column_width column {col} is out of bounds for {ncols} columns."
+                    ))
+                    .into());
+                }
+                let p = st.prefix_col_count();
+                let mut cur = st.user_col_widths.clone().unwrap_or_else(|| {
+                    (0..ncols)
+                        .map(|c| this.table.col_width((p + c) as i32).max(36))
+                        .collect()
+                });
+                cur[col] = width;
+                st.last_applied_col_widths = cur.clone();
+                st.user_col_widths = Some(cur);
+                p as i32
+            };
+            let mut tbl = this.table.clone();
+            tbl.set_col_width(prefix + (col as i32), width);
+            tbl.redraw();
+        }
+        Ok(slf)
+    }
+
+    pub fn set_column_widths<'py>(
+        slf: Bound<'py, Self>,
+        widths: Vec<i32>,
+    ) -> PyResult<Bound<'py, Self>> {
+        if widths.iter().any(|&w| w < 36) {
+            return Err(MfltkError::Layout(
+                "DataGrid.set_column_widths values must all be >= 36.".to_string(),
+            )
+            .into());
+        }
+        {
+            let this = slf.borrow();
+            this.ensure_alive()?;
+            let mut tbl = this.table.clone();
+            {
+                let mut st = this.state.borrow_mut();
+                let ncols = st.headers.len();
+                if widths.len() != ncols {
+                    return Err(MfltkError::Layout(format!(
+                        "DataGrid.set_column_widths length ({}) must match headers length ({ncols}).",
+                        widths.len()
+                    ))
+                    .into());
+                }
+                st.user_col_widths = Some(widths);
+                st.last_applied_table_w = tbl.w();
+            }
+            let cur_w = tbl.w();
+            distribute_grid_columns_from_state(&mut tbl, cur_w, &this.state);
+            tbl.redraw();
+        }
+        Ok(slf)
+    }
+
+    pub fn reset_column_widths<'py>(slf: Bound<'py, Self>) -> PyResult<Bound<'py, Self>> {
+        {
+            let this = slf.borrow();
+            this.ensure_alive()?;
+            this.state.borrow_mut().user_col_widths = None;
             let mut tbl = this.table.clone();
             let cur_w = tbl.w();
             distribute_grid_columns_from_state(&mut tbl, cur_w, &this.state);

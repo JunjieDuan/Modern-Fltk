@@ -423,10 +423,16 @@ def test_button_natural_height_in_tall_row_and_crud_datagrid_pagination_pipeline
         row2_cy = gy + 38 + 2 * 38 + 19
         if sys.platform == "win32":
             import ctypes
+            from ctypes import wintypes
 
             u32 = ctypes.windll.user32
             hwnd = cm.window.native_handle
-            lp_rc = ((row2_cy & 0xFFFF) << 16) | ((gx + 180) & 0xFFFF)
+            cr = wintypes.RECT()
+            u32.GetClientRect(hwnd, ctypes.byref(cr))
+            sc = (cr.right / float(cm.window.bounds[2])) if cr.right > 0 else 1.0
+            px_rc = int(round((gx + 180) * sc))
+            py_rc = int(round(row2_cy * sc))
+            lp_rc = ((py_rc & 0xFFFF) << 16) | (px_rc & 0xFFFF)
             u32.SendMessageW(hwnd, 0x0204, 0x0002, lp_rc)  # WM_RBUTTONDOWN
             u32.SendMessageW(hwnd, 0x0205, 0x0000, lp_rc)  # WM_RBUTTONUP
         else:

@@ -38,19 +38,24 @@ from modernfltk import (
     Icon,
     Input,
     Kbd,
+    MultiSelect,
     NumberInput,
     Pagination,
     PrimaryButton,
     RadioGroup,
+    Scroll,
     SecondaryButton,
     SegmentedControl,
     Select,
     Separator,
     Spacer,
     StatusBar,
+    Steps,
     Text,
+    Timeline,
     TitleBar,
     Toast,
+    Transfer,
     Window,
 )
 
@@ -69,6 +74,16 @@ class AccountRecord:
 DEPARTMENTS = ["平台研发部", "AI 算法组", "云原生运维", "产品设计部", "安全合规部"]
 ROLES = ["管理员", "架构师", "研发工程师", "审计员", "访客"]
 STATUSES = ["正常", "待审批", "已禁用"]
+PERMISSIONS = [
+    "用户读写",
+    "审计日志导出",
+    "生产集群发布",
+    "密钥轮换治理",
+    "财务账单查看",
+    "模型仓库推送",
+    "告警策略配置",
+    "只读安全巡检",
+]
 
 
 def _seed_accounts(total: int = 68) -> list[AccountRecord]:
@@ -120,8 +135,13 @@ class CrudManagerHandles:
     dept_select: Select
     role_select: Select
     quota_num: NumberInput
+    perm_multiselect: MultiSelect
     status_radio: RadioGroup
     save_drawer_btn: PrimaryButton
+    workflow_drawer: Drawer
+    approval_steps: Steps
+    perm_transfer: Transfer
+    audit_timeline: Timeline
     event_log_badge: Badge
     summary_text: Text
     cmd_palette: CommandPalette
@@ -190,11 +210,30 @@ def build_crud_manager(app: App) -> CrudManagerHandles:
                     )
 
                 with Flex.row(gap=8, align="center", fill=False):
-                    create_btn = PrimaryButton("新增成员账号", icon="plus").padding((12, 6))
-                    batch_toggle_btn = SecondaryButton("批量切换启停 (0)", icon="refresh").padding((10, 6)).disabled(True)
-                    batch_delete_btn = Button("批量删除勾选 (0)", variant="danger", icon="trash").padding((10, 6)).disabled(True)
+                    create_btn = (
+                        PrimaryButton("新增成员账号", icon="plus")
+                        .padding((12, 6))
+                        .tooltip("打开右侧表单抽屉新建成员（支持多选权限与实时校验）")
+                    )
+                    batch_toggle_btn = (
+                        SecondaryButton("批量切换启停 (0)", icon="refresh")
+                        .padding((10, 6))
+                        .disabled(True)
+                        .tooltip("将当前所有勾选记录在「正常」与「已禁用」间批量切换")
+                    )
+                    batch_delete_btn = (
+                        Button("批量删除勾选 (0)", variant="danger", icon="trash")
+                        .padding((10, 6))
+                        .disabled(True)
+                        .tooltip("永久移除当前页所有已勾选的账号记录")
+                    )
+                    workflow_btn = (
+                        Button("权限向导与审计轴", variant="outline", icon="layers")
+                        .padding((10, 6))
+                        .tooltip("打开 RBAC 穿梭框授权向导（Steps + Transfer + Timeline）")
+                    )
                     Spacer()
-                    Text("提示：单击选中 | 双击角色/配额可直接编辑 | 右键任意行弹出快捷菜单").size(12).muted()
+                    Text("提示：双击姓名/角色/配额原地编辑(支持中文输入法与Tab跳列) | 拖拽表头列宽自动记忆").size(12).muted()
 
             # EmptyState when search matches 0 records
             empty_state = (
@@ -222,7 +261,7 @@ def build_crud_manager(app: App) -> CrudManagerHandles:
                         "账号状态",
                         "行内操作",
                     ],
-                    editable_columns=[4, 5],
+                    editable_columns=[1, 4, 5],
                     sortable=True,
                     selection_mode="checkbox",
                     row_numbers=True,
@@ -284,6 +323,13 @@ def build_crud_manager(app: App) -> CrudManagerHandles:
             with FormField(label="系统角色权限") as _role_ff:
                 role_sel = Select(ROLES, value=ROLES[2])
 
+            with FormField(label="细粒度权限组 (MultiSelect)", description="支持搜索过滤、全选与胶囊标签快捷移除"):
+                perm_ms = MultiSelect(
+                    PERMISSIONS,
+                    values=["用户读写", "只读安全巡检"],
+                    max_tags_shown=2,
+                )
+
             with FormField(label="云盘存储配额 (GB)"):
                 quota_num = NumberInput(value=100.0, min=10.0, max=2000.0, step=10.0, precision=0)
 
@@ -294,6 +340,75 @@ def build_crud_manager(app: App) -> CrudManagerHandles:
             with Flex.row(gap=10, fill=False):
                 save_drawer_btn = PrimaryButton("保存提交", icon="check")
                 SecondaryButton("取消").on_click(lambda _e: editor_drawer.close())
+
+        # 4. RBAC Approval Steps + Transfer Shuttle + Live Audit Timeline Drawer
+        with Drawer(
+            title="RBAC 权限批量授权向导与操作时间轴",
+            subtitle="演示 Steps 步骤条、Transfer 双栏穿梭框与 Timeline 实时审计流",
+            side="left",
+            size=560,
+        ) as workflow_drawer:
+            with Scroll(direction="vertical", gap=12, fill=True):
+                approval_steps = Steps(
+                    [
+                        ("1. 分配权限集", "双栏穿梭过滤"),
+                        ("2. 安全复核", "最小权限校验"),
+                        ("3. 归档生效", "写入审计时间轴"),
+                    ],
+                    current=0,
+                )
+                with Flex.row(gap=8, fill=False):
+                    SecondaryButton("上一步").padding((10, 4)).on_click(lambda _e: approval_steps.prev())
+                    PrimaryButton("下一步推进").padding((10, 4)).on_click(
+                        lambda _e: (
+                            approval_steps.next(),
+                            Toast.show(
+                                win,
+                                f"审批流程已推进至第 {approval_steps.current + 1} 步",
+                                variant="info",
+                            ),
+                        )
+                    )
+                    Button("标记完成", variant="outline", icon="check").padding((10, 4)).on_click(
+                        lambda _e: (
+                            approval_steps.set_current(2).set_status("finish"),
+                            audit_timeline.add(
+                                "完成 RBAC 权限集批量下发",
+                                f"已下发 {len(perm_transfer.value)} 项生产权限策略：{', '.join(perm_transfer.value[:4])}",
+                                "刚刚",
+                                "success",
+                                icon="check",
+                            ),
+                            Toast.show(win, "权限变更已归档写入审计时间轴", variant="success"),
+                        )
+                    )
+
+                Text("双栏权限穿梭框 (Transfer)：").size(13).weight("bold")
+                perm_transfer = Transfer(
+                    PERMISSIONS,
+                    selected=["用户读写", "审计日志导出"],
+                    titles=("待分配权限池", "已授权策略"),
+                ).height(246)
+
+                Separator()
+                Text("实时 CRUD 与权限变更审计时间轴 (Timeline)：").size(13).weight("bold")
+                audit_timeline = (
+                    Timeline()
+                    .add(
+                        "系统初始化载入 68 条企业成员档案",
+                        "已启用 4x4 超采样抗锯齿、列宽拖拽记忆与原生输入法单元格编辑。",
+                        "09:50",
+                        "info",
+                        icon="database",
+                    )
+                    .add(
+                        "安全基线自动巡检通过",
+                        "所有管理员账号均已开启多因子审批保护策略。",
+                        "09:55",
+                        "success",
+                        icon="check",
+                    )
+                )
 
     # ==================== CRUD + PAGINATION CONTROLLER ====================
     def _current_page_size() -> int:
@@ -495,6 +610,7 @@ def build_crud_manager(app: App) -> CrudManagerHandles:
             Toast.show(win, f"已保存 {rec.name} ({rec.emp_id}) 的变更", variant="info")
         return True
 
+    workflow_btn.on_click(lambda _e: workflow_drawer.open())
     create_btn.on_click(lambda _e: open_create_drawer())
     save_drawer_btn.on_click(lambda _e: submit_drawer_form())
 
@@ -560,7 +676,7 @@ def build_crud_manager(app: App) -> CrudManagerHandles:
     grid.on_double_click(
         lambda ev: (
             _open_edit_drawer_for_vis_row(ev.index or 0)
-            if ev.column not in (4, 5)
+            if ev.column not in (1, 4, 5)
             else event_log_badge.set_text(f"双击原地编辑: 行 #{(ev.index or 0) + 1}")
         )
     )
@@ -596,17 +712,26 @@ def build_crud_manager(app: App) -> CrudManagerHandles:
     def _on_inline_cell_edit(ev: Event) -> None:
         parts = ev.value
         if isinstance(parts, list) and len(parts) == 4:
-            r_s, c_s, _old_v, new_v = parts
+            r_s, c_s, old_v, new_v = parts
             vr, col = int(r_s), int(c_s)
             if 0 <= vr < len(page_record_indices):
                 rec = records[page_record_indices[vr]]
-                if col == 4:
+                if col == 1 and new_v.strip():
+                    rec.name = new_v.strip()
+                elif col == 4:
                     rec.role = new_v
                 elif col == 5:
                     digits = "".join(ch for ch in new_v if ch.isdigit())
                     if digits:
                         rec.quota_gb = max(10, int(digits))
                 refresh_view()
+                audit_timeline.add(
+                    f"原地编辑 {rec.emp_id} (列 #{col})",
+                    f"字段值由「{old_v}」更新为「{new_v}」",
+                    "刚刚",
+                    "info",
+                    icon="edit",
+                )
                 event_log_badge.set_text(f"原地修改: {rec.emp_id}")
 
     grid.on_cell_edit(_on_inline_cell_edit)
@@ -673,8 +798,13 @@ def build_crud_manager(app: App) -> CrudManagerHandles:
         dept_select=dept_sel,
         role_select=role_sel,
         quota_num=quota_num,
+        perm_multiselect=perm_ms,
         status_radio=status_rg,
         save_drawer_btn=save_drawer_btn,
+        workflow_drawer=workflow_drawer,
+        approval_steps=approval_steps,
+        perm_transfer=perm_transfer,
+        audit_timeline=audit_timeline,
         event_log_badge=event_log_badge,
         summary_text=summary_txt,
         cmd_palette=cmd_palette,

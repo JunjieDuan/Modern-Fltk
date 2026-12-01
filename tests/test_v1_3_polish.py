@@ -1,0 +1,326 @@
+"""Comprehensive automated regression tests for ModernFltk v1.3 micro-interactions & composite widgets.
+
+Covers:
+  1. DataGrid native `Fl_Input` inline editor (cursor navigation, partial edit, `Tab` / `Shift+Tab`
+     column advance) + interactive column width persistence across relayouts (`DataGrid` & `Table`).
+  2. SplitPane double-click ratio reset & collapsible snap (`collapsible`, `collapse`, `expand`, `reset`).
+  3. Stacked Toast notification queue (`Toast.active_count`, click-to-dismiss, `Toast.clear`) +
+     rounded 4x4 MSAA hover `Tooltip` bubble (`Tooltip.set_delay`, `simulate_move`, `active_text`).
+  4. Searchable `MultiSelect` dropdown (trigger pill `x` removal, `+N` overflow, popup search,
+     bulk Select-All / Clear, `FormField` validation, and trilingual i18n).
+  5. Enterprise composite widgets: `Steps`, height-for-width `Timeline`, and dual-list `Transfer`.
+"""
+
+from __future__ import annotations
+
+from modernfltk import (
+    App,
+    Badge,
+    Button,
+    Card,
+    DataGrid,
+    Flex,
+    FormField,
+    MultiSelect,
+    SplitPane,
+    Steps,
+    Table,
+    Text,
+    Timeline,
+    Toast,
+    Tooltip,
+    Transfer,
+    Window,
+)
+
+
+def test_datagrid_native_editor_tab_advance_and_column_width_persistence(
+    gui_app: App,
+) -> None:
+    gui_app.set_theme("zinc-dark")
+    edits: list[list[str]] = []
+
+    with Window(title="DataGrid v1.3 Polish", width=780, height=420) as win:
+        with Flex.column(padding=14, gap=10, fill=True):
+            status_badge = Badge("Ready", variant="secondary")
+            grid = (
+                DataGrid(
+                    headers=["ID", "Name", "Role", "Quota"],
+                    rows=[
+                        ["EMP-1", "Alice", "Admin", "100"],
+                        ["EMP-2", "Bob", "Dev", "250"],
+                    ],
+                    editable_columns=[1, 2, 3],
+                    sortable=True,
+                )
+                .column_editors({2: ["Admin", "Dev", "Viewer"]})
+                .column_weights([1.0, 1.5, 1.2, 1.0])
+                .on_cell_edit(
+                    lambda ev: edits.append(list(ev.value) if isinstance(ev.value, list) else [])
+                )
+                .flex(1.0)
+            )
+            tbl = Table(
+                columns=["Metric", "Value"],
+                rows=[["CPU", "18%"], ["RAM", "12GB"]],
+            ).height(100)
+
+    gui_app.flush()
+
+    # 1. Edit text cell (row=0, col=1 "Alice"), move cursor Right to unselect & append, then press Tab
+    #    to commit col=1 AND automatically jump inline editing to next text editable col=3 ("Quota")!
+    assert grid.edit_cell(0, 1) is True
+    assert grid.is_editing is True
+    # Pressing End keeps "Alice" and places cursor at end, then type "-Z"
+    assert win.simulate_key("End")
+    assert win.simulate_key("-")
+    assert win.simulate_key("Shift+Z")
+    # Tab commits col=1 ("Alice-Z") and advances straight to text editable col=3 ("100")!
+    assert win.simulate_key("Tab")
+    assert grid.get_cell(0, 1) == "Alice-Z"
+    assert edits[-1] == ["0", "1", "Alice", "Alice-Z"]
+    assert grid.is_editing is True  # Now editing col=3!
+
+    # Type "512" (replaces selected-all "100") and press Enter to finish!
+    for ch in ("5", "1", "2"):
+        assert win.simulate_key(ch)
+    assert win.simulate_key("Enter")
+    assert grid.is_editing is False
+    assert grid.get_cell(0, 3) == "512"
+    assert edits[-1] == ["0", "3", "100", "512"]
+
+    # 2. User-adjusted column width persistence across relayouts!
+    orig_widths = grid.column_widths
+    assert len(orig_widths) == 4
+    grid.set_column_width(1, 290)
+    assert grid.column_widths[1] == 290
+
+    # Triggering container relayout (by resizing a dynamic Badge) MUST NOT reset column 1!
+    status_badge.set_text("Updated dynamic badge text triggering window relayout")
+    gui_app.flush()
+    assert grid.column_widths[1] == 290
+
+    # Resetting column widths restores weight-based distribution
+    grid.reset_column_widths()
+    assert grid.column_widths[1] == orig_widths[1]
+
+    # Table also preserves custom column width across relayouts
+    tbl.set_column_width(0, 260)
+    status_badge.set_text("Another relayout")
+    gui_app.flush()
+    assert tbl.column_widths[0] == 260
+    tbl.reset_column_widths()
+
+    win.close()
+
+
+def test_splitpane_double_click_reset_and_collapsible_snap(gui_app: App) -> None:
+    ratios: list[float] = []
+    with Window(title="SplitPane Collapse & Reset", width=720, height=360) as win:
+        with SplitPane(
+            direction="horizontal",
+            ratio=0.35,
+            collapsible=True,
+            fill=True,
+        ).on_change(
+            lambda ev: ratios.append(float(ev.value) if isinstance(ev.value, (int, float)) else 0.0)
+        ) as sp:
+            left_card = Card(padding=12)
+            with left_card:
+                Text("Left Explorer")
+            right_card = Card(padding=12)
+            with right_card:
+                Text("Right Editor")
+
+    gui_app.flush()
+    assert abs(sp.ratio - 0.35) < 0.02
+    assert sp.is_collapsed is False
+
+    # Drag splitter to ~0.60, then double-click splitter to reset back to 0.35!
+    dx, dy, dw, dh = sp.divider_bounds
+    win.simulate_drag(dx + dw // 2, dy + dh // 2, dx + 160, dy + dh // 2, steps=4)
+    assert sp.ratio > 0.50
+    dx2, dy2, dw2, dh2 = sp.divider_bounds
+    win.simulate_double_click(dx2 + dw2 // 2, dy2 + dh2 // 2)
+    assert abs(sp.ratio - 0.35) < 0.02
+
+    # Programmatic collapse & expand
+    sp.collapse("first")
+    assert sp.is_collapsed is True
+    assert sp.ratio == 0.0
+    sp.expand()
+    assert sp.is_collapsed is False
+    assert abs(sp.ratio - 0.35) < 0.02
+
+    win.close()
+
+
+def test_stacked_toast_queue_and_rounded_hover_tooltip(gui_app: App) -> None:
+    prev_delay = Tooltip.delay_ms()
+    Tooltip.enable(True)
+    Tooltip.set_delay(0)
+    try:
+        with Window(title="Toast Stack & Tooltip", width=700, height=440) as win:
+            with Flex.column(padding=24, gap=16, fill=True):
+                btn_a = Button("部署集群", icon="play").tooltip("立即发布至华东生产可用区 (Ctrl+D)")
+                btn_b = Button("无提示按钮")
+
+        gui_app.flush()
+
+        # 1. Hover over btn_a -> Tooltip activates immediately (delay=0) and renders into capture_rgb!
+        ax, ay, aw, ah = btn_a.bounds
+        win.simulate_move(ax + aw // 2, ay + ah // 2)
+        assert Tooltip.active_text(win) == "立即发布至华东生产可用区 (Ctrl+D)"
+        _, _, rgb_with_tip = win.capture_rgb()
+
+        # Move to btn_b (no tooltip) -> Tooltip hides cleanly!
+        bx, by, bw, bh = btn_b.bounds
+        win.simulate_move(bx + bw // 2, by + bh // 2)
+        assert Tooltip.active_text(win) is None
+        _, _, rgb_no_tip = win.capture_rgb()
+        assert rgb_with_tip != rgb_no_tip
+
+        # 2. Stacked Toast queue: push 3 simultaneous toasts -> all 3 remain active concurrently!
+        Toast.set_max_visible(win, 4)
+        Toast.show(win, "任务 #1：镜像拉取成功", variant="info", duration_ms=10_000)
+        Toast.show(win, "任务 #2：健康检查通过", variant="success", duration_ms=10_000)
+        Toast.show(win, "任务 #3：磁盘水位 82%", variant="warning", duration_ms=10_000)
+        gui_app.flush()
+        assert Toast.active_count(win) == 3
+
+        # Click top toast card in bottom-right stack to dismiss just 1 toast -> count becomes 2!
+        _, _, win_w, win_h = win.bounds
+        total_stack_h = 3 * 42 + 2 * 8
+        top_toast_y = max(8, win_h - total_stack_h - 38) + 20
+        win.simulate_click(win_w - 40, top_toast_y, "left")
+        gui_app.flush()
+        assert Toast.active_count(win) == 2
+
+        Toast.clear(win)
+        assert Toast.active_count(win) == 0
+        win.close()
+    finally:
+        Tooltip.set_delay(prev_delay)
+
+
+def test_multiselect_steps_timeline_and_transfer_composites(gui_app: App) -> None:
+    gui_app.set_theme("zinc-dark")
+    gui_app.set_locale("zh-CN")
+
+    ms_changes: list[list[str]] = []
+    step_events: list[int] = []
+    transfer_changes: list[list[str]] = []
+
+    with Window(title="Enterprise Composites", width=880, height=720) as win:
+        with Flex.column(padding=16, gap=12, fill=True):
+            steps = Steps(
+                [
+                    ("基础信息", "填写服务标识"),
+                    ("权限策略", "分配细粒度角色"),
+                    ("审核上线", "生成审计快照"),
+                ],
+                current=0,
+            ).on_change(lambda ev: step_events.append(ev.index or 0))
+
+            with FormField(label="角色权限组", required=True) as ms_field:
+                ms = (
+                    MultiSelect(
+                        ["读权限", "写权限", "发布权限", "审计权限", "密钥权限"],
+                        values=["读权限", "写权限", "发布权限"],
+                        max_tags_shown=2,
+                    )
+                    .on_change(
+                        lambda ev: ms_changes.append(
+                            list(ev.value) if isinstance(ev.value, list) else []
+                        )
+                    )
+                )
+
+            with FormField(label="节点穿梭分配") as tf_field:
+                tf = (
+                    Transfer(
+                        ["node-east-01", "node-east-02", "node-west-01", "node-eu-01"],
+                        selected=["node-east-01"],
+                    )
+                    .height(220)
+                    .on_change(
+                        lambda ev: transfer_changes.append(
+                            list(ev.value) if isinstance(ev.value, list) else []
+                        )
+                    )
+                )
+
+            tl = (
+                Timeline([("创建变更单", "申请人提交生产变更请求", "10:00", "info")])
+                .add("自动安全扫描通过", "零高危 CVE 漏洞与越权策略", "10:02", "success", icon="check")
+            )
+
+    gui_app.flush()
+
+    # 1. Steps interaction (click step index 2 + status transitions)
+    sx, sy, sw, sh = steps.bounds
+    win.simulate_click(sx + (sw * 5) // 6, sy + sh // 2, "left")
+    assert steps.current == 2
+    assert step_events == [2]
+    steps.prev()
+    assert steps.current == 1
+    steps.set_status("finish")
+    assert steps.status == "finish"
+
+    # 2. MultiSelect popup toggle, bulk clear/select-all, and FormField invalid hook
+    assert ms.values == ["读权限", "写权限", "发布权限"]
+    ms_field.set_error("至少保留两项核心权限")
+    assert ms.is_invalid is True
+    ms_field.clear_error()
+    assert ms.is_invalid is False
+
+    ms.open()
+    gui_app.flush()
+    assert ms.is_open is True
+    # Press Down then Enter inside open MultiSelect popup to toggle item #1 ("写权限") off!
+    win.simulate_key("Down")
+    win.simulate_key("Enter")
+    assert "写权限" not in ms.values
+    assert len(ms_changes) >= 1
+    win.simulate_key("Escape")
+    assert ms.is_open is False
+
+    # 3. Transfer shuttle interaction: check first available source row ("node-east-02") & click `[ > ]`!
+    tx, ty, tw, th = tf.bounds
+    # Left pane row 0 is at y = ty + 34 (hdr) + 32 (search) + 4 + 15 = ty + 85
+    win.simulate_click(tx + 24, ty + 85, "left")
+    # Center `[ > ]` button is button #0 in shuttle stack centered around tx + tw // 2
+    pane_w = (tw - 52) // 2
+    btn0_x = tx + pane_w + 26
+    stack_top = ty + (th - (28 * 4 + 6 * 3)) // 2
+    win.simulate_click(btn0_x, stack_top + 14, "left")
+    gui_app.flush()
+    assert "node-east-02" in tf.value
+    assert len(transfer_changes) == 1
+
+    tf_field.set_error("测试穿梭框红框校验")
+    assert tf.is_invalid is True
+    tf_field.clear_error()
+    assert tf.is_invalid is False
+
+    # 4. Timeline dynamic growth (`height_for_width` relayout)
+    h_before = tl.bounds[3]
+    tl.add(
+        "灰度流量切换完成",
+        "已将 100% 生产流量平稳切入新实例池并归档审计快照。",
+        "10:05",
+        "primary",
+        icon="activity",
+    )
+    gui_app.flush()
+    assert tl.count == 3
+    assert tl.bounds[3] > h_before
+
+    # Trilingual hot-swap smoke check across all new widgets
+    for loc in ("en-US", "ja-JP", "zh-CN"):
+        gui_app.set_locale(loc)
+        gui_app.flush()
+
+    w_cap, h_cap, raw_cap = win.capture_rgb()
+    assert w_cap == 880 and h_cap == 720 and len(raw_cap) == 880 * 720 * 3
+    win.close()

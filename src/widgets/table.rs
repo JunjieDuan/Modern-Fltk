@@ -44,6 +44,9 @@ struct TableState {
     columns: Vec<String>,
     rows: Vec<Vec<String>>,
     column_weights: Option<Vec<f32>>,
+    user_col_widths: Option<Vec<i32>>,
+    last_applied_col_widths: Vec<i32>,
+    last_applied_table_w: i32,
     column_aligns: Vec<Align>,
     sortable: bool,
     sort_col: Option<usize>,
@@ -73,17 +76,84 @@ fn sort_rows_in_state(st: &mut TableState, col: usize, ascending: bool) {
     st.selected_row = None;
 }
 
-fn distribute_table_columns(
+fn capture_table_user_resized_columns(tbl: &TableRow, state: &Rc<RefCell<TableState>>) {
+    let Ok(mut st) = state.try_borrow_mut() else {
+        return;
+    };
+    let ncols = st.columns.len();
+    if tbl.was_deleted()
+        || tbl.cols() != ncols as i32
+        || st.last_applied_col_widths.len() != ncols
+        || ncols == 0
+    {
+        return;
+    }
+    let mut live = Vec::with_capacity(ncols);
+    for c in 0..ncols {
+        live.push(tbl.col_width(c as i32).max(36));
+    }
+    if live != st.last_applied_col_widths {
+        st.last_applied_col_widths = live.clone();
+        st.user_col_widths = Some(live);
+    }
+}
+
+fn distribute_table_columns_from_state(
     tbl: &mut TableRow,
     total_w: i32,
-    num_cols: usize,
-    weights: Option<&[f32]>,
+    state: &Rc<RefCell<TableState>>,
 ) {
+    let (num_cols, weights, user_widths, last_w) = {
+        let st = state.borrow();
+        (
+            st.columns.len(),
+            st.column_weights.clone(),
+            st.user_col_widths.clone(),
+            st.last_applied_table_w,
+        )
+    };
     if num_cols == 0 {
         return;
     }
     let avail = (total_w - 14).max((num_cols as i32) * 48);
-    if let Some(ws) = weights.filter(|w| w.len() == num_cols) {
+    let mut applied = Vec::with_capacity(num_cols);
+
+    if let Some(uws) = user_widths.filter(|v| v.len() == num_cols) {
+        let user_sum: i32 = uws.iter().map(|&v| v.max(36)).sum();
+        let old_avail = (last_w - 14).max((num_cols as i32) * 48);
+        let same_w = (total_w - last_w).abs() <= 2;
+        let intentional_overflow = user_sum > old_avail + 8;
+        if same_w || intentional_overflow || user_sum <= 0 {
+            for (c, &w_px) in uws.iter().enumerate() {
+                let cw = w_px.max(36);
+                tbl.set_col_width(c as i32, cw);
+                applied.push(cw);
+            }
+        } else {
+            let mut used = 0i32;
+            for (c, &w_px) in uws.iter().enumerate() {
+                let cw = if c + 1 == num_cols {
+                    (avail - used).max(40)
+                } else {
+                    let scaled = ((avail as f64) * (f64::from(w_px.max(36)) / f64::from(user_sum)))
+                        .round() as i32;
+                    let clamped = scaled.max(40);
+                    used += clamped;
+                    clamped
+                };
+                tbl.set_col_width(c as i32, cw);
+                applied.push(cw);
+            }
+        }
+        if let Ok(mut st) = state.try_borrow_mut() {
+            st.user_col_widths = Some(applied.clone());
+            st.last_applied_col_widths = applied;
+            st.last_applied_table_w = total_w;
+        }
+        return;
+    }
+
+    if let Some(ws) = weights.as_deref().filter(|w| w.len() == num_cols) {
         let sum_w: f32 = ws.iter().map(|v| v.max(0.01)).sum();
         let mut used = 0i32;
         for (c, w_val) in ws.iter().enumerate() {
@@ -96,6 +166,7 @@ fn distribute_table_columns(
                 clamped
             };
             tbl.set_col_width(c as i32, cw);
+            applied.push(cw);
         }
     } else {
         let each = avail / (num_cols as i32);
@@ -106,7 +177,12 @@ fn distribute_table_columns(
                 each.max(48)
             };
             tbl.set_col_width(c as i32, cw);
+            applied.push(cw);
         }
+    }
+    if let Ok(mut st) = state.try_borrow_mut() {
+        st.last_applied_col_widths = applied;
+        st.last_applied_table_w = total_w;
     }
 }
 
@@ -179,12 +255,31 @@ impl Table {
         table.set_row_header(false);
         table.set_row_height_all(34);
         table.set_rows(data_rows.len() as i32);
-        distribute_table_columns(&mut table, iw, num_cols, None);
+        let state = Rc::new(RefCell::new(TableState {
+            widget_id: widget_id.clone(),
+            column_aligns: vec![Align::Left; num_cols],
+            columns,
+            rows: data_rows,
+            column_weights: None,
+            user_col_widths: None,
+            last_applied_col_widths: Vec::new(),
+            last_applied_table_w: iw,
+            sortable,
+            sort_col: None,
+            sort_asc: true,
+            selected_row: None,
+            on_select: None,
+            on_double_click: None,
+        }));
+
+        distribute_table_columns_from_state(&mut table, iw, &state);
         table.end();
         fltk::group::Group::set_current(None::<&fltk::group::Group>);
 
-        table.draw(|t| {
+        let st_for_draw = Rc::clone(&state);
+        table.draw(move |t| {
             let pal = runtime::current_theme_unchecked();
+            capture_table_user_resized_columns(t, &st_for_draw);
             let vbar = t.scrollbar();
             let hbar = t.hscrollbar();
             primitives::paint_capsule_scrollbar_pair(
@@ -198,20 +293,6 @@ impl Table {
                 draw::draw_rect_with_color(t.x(), t.y(), t.w(), t.h(), pal.border.to_fltk());
             }
         });
-
-        let state = Rc::new(RefCell::new(TableState {
-            widget_id: widget_id.clone(),
-            column_aligns: vec![Align::Left; num_cols],
-            columns,
-            rows: data_rows,
-            column_weights: None,
-            sortable,
-            sort_col: None,
-            sort_asc: true,
-            selected_row: None,
-            on_select: None,
-            on_double_click: None,
-        }));
 
         let state_for_draw = Rc::clone(&state);
         table.draw_cell(move |t, ctx, row, col, x, y, w, h| match ctx {
@@ -508,11 +589,8 @@ impl Table {
             move |_x, _y, w, _h| {
                 let mut tbl = table_for_relayout.clone();
                 if !tbl.was_deleted() {
-                    let (ncols, weights) = {
-                        let st = state_for_relayout.borrow();
-                        (st.columns.len(), st.column_weights.clone())
-                    };
-                    distribute_table_columns(&mut tbl, w, ncols, weights.as_deref());
+                    capture_table_user_resized_columns(&tbl, &state_for_relayout);
+                    distribute_table_columns_from_state(&mut tbl, w, &state_for_relayout);
                 }
             },
         ))?;
@@ -808,10 +886,75 @@ impl Table {
                 ))
                 .into());
             }
-            this.state.borrow_mut().column_weights = Some(weights.clone());
+            {
+                let mut st = this.state.borrow_mut();
+                st.column_weights = Some(weights);
+                st.user_col_widths = None;
+            }
             let mut tbl = this.table.clone();
             let tw = tbl.w();
-            distribute_table_columns(&mut tbl, tw, ncols, Some(&weights));
+            distribute_table_columns_from_state(&mut tbl, tw, &this.state);
+            tbl.redraw();
+        }
+        Ok(slf)
+    }
+
+    #[getter]
+    pub fn column_widths(&self) -> PyResult<Vec<i32>> {
+        self.ensure_alive()?;
+        capture_table_user_resized_columns(&self.table, &self.state);
+        let n = self.state.borrow().columns.len();
+        Ok((0..n).map(|c| self.table.col_width(c as i32)).collect())
+    }
+
+    pub fn set_column_width<'py>(
+        slf: Bound<'py, Self>,
+        col: usize,
+        width: i32,
+    ) -> PyResult<Bound<'py, Self>> {
+        if width < 36 {
+            return Err(
+                MfltkError::Layout(format!("Table.set_column_width must be >= 36, got {width}."))
+                    .into(),
+            );
+        }
+        {
+            let this = slf.borrow();
+            this.ensure_alive()?;
+            capture_table_user_resized_columns(&this.table, &this.state);
+            {
+                let mut st = this.state.borrow_mut();
+                let ncols = st.columns.len();
+                if col >= ncols {
+                    return Err(MfltkError::Layout(format!(
+                        "Table.set_column_width column {col} out of bounds for {ncols} columns."
+                    ))
+                    .into());
+                }
+                let mut cur = st.user_col_widths.clone().unwrap_or_else(|| {
+                    (0..ncols)
+                        .map(|c| this.table.col_width(c as i32).max(36))
+                        .collect()
+                });
+                cur[col] = width;
+                st.last_applied_col_widths = cur.clone();
+                st.user_col_widths = Some(cur);
+            }
+            let mut tbl = this.table.clone();
+            tbl.set_col_width(col as i32, width);
+            tbl.redraw();
+        }
+        Ok(slf)
+    }
+
+    pub fn reset_column_widths<'py>(slf: Bound<'py, Self>) -> PyResult<Bound<'py, Self>> {
+        {
+            let this = slf.borrow();
+            this.ensure_alive()?;
+            this.state.borrow_mut().user_col_widths = None;
+            let mut tbl = this.table.clone();
+            let tw = tbl.w();
+            distribute_table_columns_from_state(&mut tbl, tw, &this.state);
             tbl.redraw();
         }
         Ok(slf)

@@ -205,6 +205,21 @@ impl ThreadI18nStore {
         );
         en.insert("@mfltk.timepicker.now".to_string(), "Now".to_string());
         en.insert("@mfltk.timepicker.done".to_string(), "Done".to_string());
+        en.insert(
+            "@mfltk.multiselect.placeholder".to_string(),
+            "Select items...".to_string(),
+        );
+        en.insert(
+            "@mfltk.multiselect.select_all".to_string(),
+            "Select all".to_string(),
+        );
+        en.insert(
+            "@mfltk.multiselect.clear_all".to_string(),
+            "Clear".to_string(),
+        );
+        en.insert("@mfltk.transfer.source".to_string(), "Available".to_string());
+        en.insert("@mfltk.transfer.target".to_string(), "Selected".to_string());
+        en.insert("@mfltk.transfer.search".to_string(), "Filter...".to_string());
         catalogs.insert("en-US".to_string(), en);
 
         // 2. Built-in Simplified Chinese (zh-CN)
@@ -272,6 +287,21 @@ impl ThreadI18nStore {
         );
         zh.insert("@mfltk.timepicker.now".to_string(), "此刻".to_string());
         zh.insert("@mfltk.timepicker.done".to_string(), "确定".to_string());
+        zh.insert(
+            "@mfltk.multiselect.placeholder".to_string(),
+            "请选择多项...".to_string(),
+        );
+        zh.insert(
+            "@mfltk.multiselect.select_all".to_string(),
+            "全选".to_string(),
+        );
+        zh.insert(
+            "@mfltk.multiselect.clear_all".to_string(),
+            "清空".to_string(),
+        );
+        zh.insert("@mfltk.transfer.source".to_string(), "候选列表".to_string());
+        zh.insert("@mfltk.transfer.target".to_string(), "已选列表".to_string());
+        zh.insert("@mfltk.transfer.search".to_string(), "搜索过滤...".to_string());
         catalogs.insert("zh-CN".to_string(), zh);
 
         // 3. Built-in Japanese (ja-JP)
@@ -342,6 +372,21 @@ impl ThreadI18nStore {
         );
         ja.insert("@mfltk.timepicker.now".to_string(), "現在".to_string());
         ja.insert("@mfltk.timepicker.done".to_string(), "完了".to_string());
+        ja.insert(
+            "@mfltk.multiselect.placeholder".to_string(),
+            "複数選択...".to_string(),
+        );
+        ja.insert(
+            "@mfltk.multiselect.select_all".to_string(),
+            "全選択".to_string(),
+        );
+        ja.insert(
+            "@mfltk.multiselect.clear_all".to_string(),
+            "クリア".to_string(),
+        );
+        ja.insert("@mfltk.transfer.source".to_string(), "候補リスト".to_string());
+        ja.insert("@mfltk.transfer.target".to_string(), "選択済み".to_string());
+        ja.insert("@mfltk.transfer.search".to_string(), "絞り込み...".to_string());
         catalogs.insert("ja-JP".to_string(), ja);
 
         Self {
