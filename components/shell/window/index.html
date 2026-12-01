@@ -795,7 +795,7 @@
   <span class="md-ellipsis">
     
   
-    组件总览 (75)
+    组件总览 (76)
   
 
     
@@ -1905,6 +1905,34 @@
 
           </label>
           <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../data-entry/form/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Form 表单聚合控制器
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
             
               
                 
@@ -4452,6 +4480,12 @@
 <td style="text-align: left;"><code>.capture_rgb()</code></td>
 <td style="text-align: left;"><code>tuple[int, int, bytes]</code></td>
 <td style="text-align: left;">离屏光栅化截取窗口图像，返回 <code>(width, height, rgb_bytes)</code></td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>.save_png</code></td>
+<td style="text-align: left;"><code>.save_png(path: str)</code></td>
+<td style="text-align: left;"><code>Window</code></td>
+<td style="text-align: left;">零第三方依赖（无需安装 Pillow）直接将当前窗口离屏帧缓冲区编码保存为无损 PNG 文件</td>
 </tr>
 <tr>
 <td style="text-align: left;"><code>.simulate_move</code></td>
