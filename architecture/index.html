@@ -1,0 +1,2091 @@
+
+<!doctype html>
+<html lang="zh" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="基于 Rust fltk-rs 与 Python PyO3 构建的现代跨平台桌面 GUI 框架">
+      
+      
+        <meta name="author" content="JunjieDuan">
+      
+      
+        <link rel="canonical" href="https://junjieduan.github.io/Modern-Fltk/architecture/">
+      
+      
+        <link rel="prev" href="../components/">
+      
+      
+      
+        
+      
+      
+      <link rel="icon" href="../assets/images/favicon.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
+    
+    
+      
+        <title>Rust/PyO3 架构与 17 条工程铁律 - ModernFltk 官方文档</title>
+      
+    
+    
+      <link rel="stylesheet" href="../assets/stylesheets/main.57a0d79d.min.css">
+      
+        
+        <link rel="stylesheet" href="../assets/stylesheets/palette.fb2fffe2.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:300,300i,400,400i,700,700i%7CRoboto+Mono:400,400i,700,700i&display=fallback">
+        <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
+      
+    
+    
+      <link rel="stylesheet" href="../stylesheets/extra.css">
+    
+    <script>__md_scope=new URL("..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="slate" data-md-color-primary="indigo" data-md-color-accent="blue">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#modernfltk" class="md-skip">
+          跳转至
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow md-header--lifted" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="页眉">
+    <a href=".." title="ModernFltk 官方文档" class="md-header__button md-logo" aria-label="ModernFltk 官方文档" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            ModernFltk 官方文档
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              Rust/PyO3 架构与 17 条工程铁律
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: dark)" data-md-color-scheme="slate" data-md-color-primary="indigo" data-md-color-accent="blue"  aria-label="切换至浅色阅读模式"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="切换至浅色阅读模式" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 7a5 5 0 0 1 5 5 5 5 0 0 1-5 5 5 5 0 0 1-5-5 5 5 0 0 1 5-5m0 2a3 3 0 0 0-3 3 3 3 0 0 0 3 3 3 3 0 0 0 3-3 3 3 0 0 0-3-3m0-7 2.39 3.42C13.65 5.15 12.84 5 12 5s-1.65.15-2.39.42zM3.34 7l4.16-.35A7.2 7.2 0 0 0 5.94 8.5c-.44.74-.69 1.5-.83 2.29zm.02 10 1.76-3.77a7.131 7.131 0 0 0 2.38 4.14zM20.65 7l-1.77 3.79a7.02 7.02 0 0 0-2.38-4.15zm-.01 10-4.14.36c.59-.51 1.12-1.14 1.54-1.86.42-.73.69-1.5.83-2.29zM12 22l-2.41-3.44c.74.27 1.55.44 2.41.44.82 0 1.63-.17 2.37-.44z"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: light)" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="blue"  aria-label="切换至深色阅读模式"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="切换至深色阅读模式" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m17.75 4.09-2.53 1.94.91 3.06-2.63-1.81-2.63 1.81.91-3.06-2.53-1.94L12.44 4l1.06-3 1.06 3zm3.5 6.91-1.64 1.25.59 1.98-1.7-1.17-1.7 1.17.59-1.98L15.75 11l2.06-.05L18.5 9l.69 1.95zm-2.28 4.95c.83-.08 1.72 1.1 1.19 1.85-.32.45-.66.87-1.08 1.27C15.17 23 8.84 23 4.94 19.07c-3.91-3.9-3.91-10.24 0-14.14.4-.4.82-.76 1.27-1.08.75-.53 1.93.36 1.85 1.19-.27 2.86.69 5.83 2.89 8.02a9.96 9.96 0 0 0 8.02 2.89m-1.64 2.02a12.08 12.08 0 0 1-7.8-3.47c-2.17-2.19-3.33-5-3.49-7.82-2.81 3.14-2.7 7.96.31 10.98 3.02 3.01 7.84 3.12 10.98.31"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="搜索" placeholder="搜索" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="查找">
+        
+        <button type="reset" class="md-search__icon md-icon" title="清空当前内容" aria-label="清空当前内容" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+        <div class="md-search__suggest" data-md-component="search-suggest"></div>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            正在初始化搜索引擎
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+      <div class="md-header__source">
+        <a href="https://github.com/JunjieDuan/Modern-Fltk" title="前往仓库" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    JunjieDuan/Modern-Fltk
+  </div>
+</a>
+      </div>
+    
+  </nav>
+  
+    
+      
+<nav class="md-tabs" aria-label="标签" data-md-component="tabs">
+  <div class="md-grid">
+    <ul class="md-tabs__list">
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href=".." class="md-tabs__link">
+        
+  
+  
+    
+  
+  首页
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../getting-started/installation/" class="md-tabs__link">
+          
+  
+  
+  快速上手
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../guides/theming/" class="md-tabs__link">
+          
+  
+  
+  核心指南
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../components/overview/" class="md-tabs__link">
+          
+  
+  
+  组件详解
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../showcase/" class="md-tabs__link">
+          
+  
+  
+  实战项目案例
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+    
+  
+  
+    
+    
+      <li class="md-tabs__item md-tabs__item--active">
+        <a href="../reference/api-index/" class="md-tabs__link">
+          
+  
+  
+  API 与底层架构
+
+        </a>
+      </li>
+    
+  
+
+      
+    </ul>
+  </div>
+</nav>
+    
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+  
+
+
+<nav class="md-nav md-nav--primary md-nav--lifted" aria-label="导航栏" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href=".." title="ModernFltk 官方文档" class="md-nav__button md-logo" aria-label="ModernFltk 官方文档" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    ModernFltk 官方文档
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/JunjieDuan/Modern-Fltk" title="前往仓库" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    JunjieDuan/Modern-Fltk
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href=".." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    首页
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+          
+        
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_2" >
+        
+          
+          <label class="md-nav__link" for="__nav_2" id="__nav_2_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    快速上手
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_2_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_2">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    快速上手
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../getting-started/installation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    环境安装与构建
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../getting-started/quickstart/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    5 分钟快速入门
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../getting-started/core-concepts/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    核心理念与通用协议
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+          
+        
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_3" >
+        
+          
+          <label class="md-nav__link" for="__nav_3" id="__nav_3_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    核心指南
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_3_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    核心指南
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guides/theming/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    主题系统与自定义配色
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guides/layout/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    声明式布局引擎详解
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guides/state-and-async/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    响应式状态与多线程并发
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guides/i18n/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    多国语国际化与热切换
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guides/storage-and-desktop/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    桌面壳集成与状态持久化
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guides/testing-and-packaging/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    自动化测试与 EXE 打包
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+          
+        
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_4" >
+        
+          
+          <label class="md-nav__link" for="__nav_4" id="__nav_4_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    组件详解
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_4_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    组件详解
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../components/overview/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    组件全景速查索引
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../components/window-and-shell/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    01. 窗口与桌面系统壳
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../components/layout/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    02. 布局与分栏容器
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../components/typography-and-media/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    03. 文本排版、图标与头像
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../components/buttons/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    04. 按钮与分段控制器
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../components/inputs/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    05. 文本、数值与标签输入
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../components/selection/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    06. 开关、单选与可搜索多选
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../components/pickers-and-sliders/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    07. 滑块与日期/时间/路径选择器
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../components/forms-and-transfer/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    08. 表单校验与双栏穿梭框
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../components/navigation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    09. 导航栏、分页、步骤条与时间轴
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../components/overlays-and-feedback/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    10. 抽屉、命令面板与通知反馈
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../components/tables-and-trees/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    11. 数据网格 DataGrid、表格与树
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../components/charts/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    12. Dashboard 图表与监控大屏
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../components/code-markdown-canvas/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    13. 代码高亮、Markdown 与 2D 画布
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+          
+        
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_5" >
+        
+          
+          <label class="md-nav__link" for="__nav_5" id="__nav_5_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    实战项目案例
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_5_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_5">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    实战项目案例
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../showcase/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    四大旗舰桌面工程拆解
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6" checked>
+        
+          
+          <label class="md-nav__link" for="__nav_6" id="__nav_6_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    API 与底层架构
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_6_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_6">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    API 与底层架构
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../reference/api-index/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    97 项导出符号与 Event 字典
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../components/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    已实现组件矩阵总表
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Rust/PyO3 架构与 17 条工程铁律
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Rust/PyO3 架构与 17 条工程铁律
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="目录">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      目录
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1. 框架定位与选型取舍
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="1. 框架定位与选型取舍">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        与其他跨平台方案的核心取舍
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#2" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2. 版本锁定策略
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#3-gil" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3. 线程模型与 GIL 协调机制
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="3. 线程模型与 GIL 协调机制">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#31-gui" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.1 单 GUI 主线程强约束
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#32-gil" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.2 GIL 释放与异常隔离
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#4" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4. 控件所有权与两阶段延迟销毁模型
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#5" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5. 声明式布局引擎与容器协议
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#6-design-system-2d" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        6. Design System 色板与 2D 绘制体系
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#7-fltk-rs-cfltk" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        7. fltk-rs / cfltk 十七大底层防坑铁律（后续迭代必读）
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="目录">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      目录
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1. 框架定位与选型取舍
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="1. 框架定位与选型取舍">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        与其他跨平台方案的核心取舍
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#2" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2. 版本锁定策略
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#3-gil" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3. 线程模型与 GIL 协调机制
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="3. 线程模型与 GIL 协调机制">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#31-gui" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.1 单 GUI 主线程强约束
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#32-gil" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.2 GIL 释放与异常隔离
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#4" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4. 控件所有权与两阶段延迟销毁模型
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#5" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5. 声明式布局引擎与容器协议
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#6-design-system-2d" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        6. Design System 色板与 2D 绘制体系
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#7-fltk-rs-cfltk" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        7. fltk-rs / cfltk 十七大底层防坑铁律（后续迭代必读）
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+  
+  
+
+
+<h1 id="modernfltk">ModernFltk 核心架构与底层工程规范<a class="headerlink" href="#modernfltk" title="Permanent link">&para;</a></h1>
+<h2 id="1">1. 框架定位与选型取舍<a class="headerlink" href="#1" title="Permanent link">&para;</a></h2>
+<p><code>ModernFltk</code> 构建于 Rust <code>fltk-rs</code> 与 Python <code>PyO3</code> 之上，面向工具软件、科研上位机、内网配置台与轻量商业桌面客户端：</p>
+<ul>
+<li><strong>Python 层</strong>：专注业务逻辑、响应式状态组织与 <code>with</code> 声明式界面树构建，对外隐藏原始 C++ 指针、<code>begin()/end()</code>、绝对像素坐标、<code>FrameType</code> 与生命周期细节。</li>
+<li><strong>Rust 层</strong>：全仓库启用 <code>#![forbid(unsafe_code)]</code>，承担主线程校验、容器上下文栈、自定义权重布局引擎、Design System 令牌管理、2D 矢量绘制与异常安全隔离。</li>
+<li><strong>分发层</strong>：通过 <code>maturin</code> + <code>abi3-py310</code> 编译单文件原生扩展（Windows 下约 1.8 MB <code>.pyd</code>），零浏览器内核依赖、毫秒级冷启动。</li>
+</ul>
+<h3 id="_1">与其他跨平台方案的核心取舍<a class="headerlink" href="#_1" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">维度</th>
+<th style="text-align: left;">ModernFltk (<code>fltk-rs</code> + <code>PyO3</code>)</th>
+<th style="text-align: left;">Qt for Python (<code>PySide6</code>)</th>
+<th style="text-align: left;">Tauri / WebView</th>
+<th style="text-align: left;">Iced / Slint</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><strong>安装包体积</strong></td>
+<td style="text-align: left;">极小（单 <code>.pyd</code>/<code>.so</code> 数 MB）</td>
+<td style="text-align: left;">大（数十至上百 MB）</td>
+<td style="text-align: left;">依赖系统 WebView + 前后端双栈</td>
+<td style="text-align: left;">中等（往往需 GPU 后端）</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>内存占用与冷启动</strong></td>
+<td style="text-align: left;">极低内存、毫秒级启动</td>
+<td style="text-align: left;">中高</td>
+<td style="text-align: left;">多进程通信开销较高</td>
+<td style="text-align: left;">依赖 WGPU/OpenGL 驱动兼容性</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>商业授权</strong></td>
+<td style="text-align: left;">FLTK LGPL（含静态链接例外）+ MIT/Apache</td>
+<td style="text-align: left;">LGPLv3 / 商业授权约束较严</td>
+<td style="text-align: left;">MIT / Apache-2.0</td>
+<td style="text-align: left;">MIT（Iced）/ GPL 或商业（Slint）</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>渲染能力边界</strong></td>
+<td style="text-align: left;">原生 2D CPU 矢量绘制，无内置高斯模糊/3D 合成层</td>
+<td style="text-align: left;">完整复杂控件树 + QPainter/QML</td>
+<td style="text-align: left;">完整 CSS3 / WebGL</td>
+<td style="text-align: left;">GPU 着色器管线</td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h2 id="2">2. 版本锁定策略<a class="headerlink" href="#2" title="Permanent link">&para;</a></h2>
+<p>源码对应文件：<a href="https://github.com/JunjieDuan/Modern-Fltk/blob/main/Cargo.toml"><code>Cargo.toml</code></a>、<a href="https://github.com/JunjieDuan/Modern-Fltk/blob/main/pyproject.toml"><code>pyproject.toml</code></a>。</p>
+<div class="language-text highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>Rust edition:        2021 (rustc &gt;= 1.75)
+</span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>fltk:                =1.5.24 (default feature: fltk-bundled)
+</span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>tray-icon:           =0.24.2 (features: gtk on Linux; Win32 Shell_NotifyIconW / macOS NSStatusBar)
+</span><span id="__span-0-4"><a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a>pyo3:                &gt;=0.23.0, &lt;0.24.0 (features: extension-module, abi3-py310)
+</span><span id="__span-0-5"><a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a>maturin:             &gt;=1.7.0, &lt;2.0.0
+</span><span id="__span-0-6"><a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a>Python:              &gt;=3.10 (3.10 / 3.11 / 3.12 / 3.13+)
+</span></code></pre></div>
+<ul>
+<li><strong>统一 PyO3 0.23 新版 <code>Bound&lt;'py, PyAny&gt;</code> API</strong>：禁止混用旧版 <code>&amp;PyAny</code> / <code>into_py</code> 接口。</li>
+<li><strong><code>abi3-py310</code> 权衡</strong>：牺牲少数 CPython 版本私有的结构体直访宏，换取单一二进制产物跨 Python <code>3.10+</code> 免重编译通用兼容。</li>
+</ul>
+<hr />
+<h2 id="3-gil">3. 线程模型与 GIL 协调机制<a class="headerlink" href="#3-gil" title="Permanent link">&para;</a></h2>
+<p>源码对应文件：<a href="https://github.com/JunjieDuan/Modern-Fltk/blob/main/src/runtime.rs"><code>src/runtime.rs</code></a>、<a href="https://github.com/JunjieDuan/Modern-Fltk/blob/main/src/error.rs"><code>src/error.rs</code></a>。</p>
+<h3 id="31-gui">3.1 单 GUI 主线程强约束<a class="headerlink" href="#31-gui" title="Permanent link">&para;</a></h3>
+<ol>
+<li>所有暴露给 Python 的 GUI 类一律标注 <code>#[pyclass(unsendable)]</code>，严禁手写 <code>unsafe impl Send</code> 或 <code>unsafe impl Sync</code>。</li>
+<li><code>App()</code> 首次构造时记录当前宿主线程 <code>std::thread::ThreadId</code>。</li>
+<li>任何控件构造、属性读取/链式修改、容器进出、窗口操作入口均调用 <code>runtime::check_gui_thread()</code>；若跨线程违规访问，立即返回 <code>ModernFltkThreadError</code>，绝不触发底层原生 API 竞态崩溃。</li>
+<li>后台 Python 线程更新界面统一走无锁跨线程任务队列 <code>App.post(callable)</code>，由主线程事件循环安全排空执行。</li>
+</ol>
+<h3 id="32-gil">3.2 GIL 释放与异常隔离<a class="headerlink" href="#32-gil" title="Permanent link">&para;</a></h3>
+<ul>
+<li><strong>事件等待释放 GIL</strong>：<code>App.run()</code> 内采用约 16ms 时间片在 <code>py.allow_threads(|| fltk::app::wait_for(0.016))</code> 中释放 GIL，既允许 Python 后台线程并发执行，又能在每轮唤醒时调用 <code>py.check_signals()</code> 即时响应 <code>Ctrl+C</code> (<code>KeyboardInterrupt</code>)。</li>
+<li><strong>回调重获 GIL 与双层隔离</strong>：原生控件触发回调时，通过 <code>Python::with_gil</code> 获取 GIL 构造统一 <code>Event</code> 实例执行回调；Python 异常由 Rust 捕获并调用 <code>err.print(py)</code> 打印完整栈回溯，最外层辅以 <code>std::panic::catch_unwind</code> 防止任何异常跨越 C++ FFI 栈帧引发 <code>abort</code>。</li>
+</ul>
+<hr />
+<h2 id="4">4. 控件所有权与两阶段延迟销毁模型<a class="headerlink" href="#4" title="Permanent link">&para;</a></h2>
+<p>源码对应文件：<a href="https://github.com/JunjieDuan/Modern-Fltk/blob/main/src/runtime.rs"><code>src/runtime.rs</code></a>、<a href="https://github.com/JunjieDuan/Modern-Fltk/blob/main/src/widgets/window.rs"><code>src/widgets/window.rs</code></a>、<a href="https://github.com/JunjieDuan/Modern-Fltk/blob/main/src/widgets/mod.rs"><code>src/widgets/mod.rs</code></a>。</p>
+<div class="language-text highlight"><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>Window (持有 WindowLifecycle = Active | Closed)
+</span><span id="__span-1-2"><a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a>  └── C++ Fl_Group 父子控件树（负责子控件底层内存释放）
+</span><span id="__span-1-3"><a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a>        ▲
+</span><span id="__span-1-4"><a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a>        │ WidgetTracker（弱存活探针，不拥有原生释放权）
+</span><span id="__span-1-5"><a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a>Python 包装对象（Window / Flex / Button / Input / ...）
+</span></code></pre></div>
+<ol>
+<li><strong>禁止在 Python 包装层 <code>Drop</code> 中直接 delete 子控件</strong>：子控件挂载至容器后所有权归属父级 <code>Fl_Group</code>，Python 侧引用计数归零不销毁界面在显控件。</li>
+<li><strong>窗口生命周期令牌 <code>Rc&lt;WindowLifecycle&gt;</code></strong>：每个子控件与子容器均持有所属 <code>Window</code> 的生命周期令牌；窗口一旦关闭，对窗口或其下任意子控件的读写均稳定抛出 <code>ModernFltkLifecycleError</code>。</li>
+<li><strong>两阶段延迟销毁（防回调栈内自毁 UAF）</strong>：当用户在按钮 <code>on_click</code> 内部调用 <code>window.close()</code> 时，第一阶段仅标记 <code>Closed</code> 并隐藏窗口，将底层 <code>DoubleWindow</code> 推入延迟销毁队列；待 C++ 事件分发栈安全返回事件循环顶层后，第二阶段 <code>drain_deferred_cleanup</code> 才真正释放窗口树及关联的 <code>Py&lt;PyAny&gt;</code> 回调闭包。</li>
+</ol>
+<hr />
+<h2 id="5">5. 声明式布局引擎与容器协议<a class="headerlink" href="#5" title="Permanent link">&para;</a></h2>
+<p>源码对应文件：<a href="https://github.com/JunjieDuan/Modern-Fltk/blob/main/src/widgets/mod.rs"><code>src/widgets/mod.rs</code></a>、<a href="https://github.com/JunjieDuan/Modern-Fltk/blob/main/src/widgets/flex.rs"><code>src/widgets/flex.rs</code></a>、<a href="https://github.com/JunjieDuan/Modern-Fltk/blob/main/src/widgets/grid.rs"><code>src/widgets/grid.rs</code></a>。</p>
+<ul>
+<li><strong>显式容器上下文栈</strong>：<code>with Window(...)</code> / <code>with Flex.column(...)</code> / <code>with Card(...)</code> 等通过 Rust 侧 <code>Vec&lt;ContainerFrame&gt;</code> 管理栈帧，退出 <code>__exit__</code>（含 Python 代码抛异常场景）时确保成对关闭底层 <code>Fl_Group::end()</code> 并触发完整递归几何计算。</li>
+<li><strong><code>ContainerNode</code> 统一布局协议</strong>：所有容器实现 <code>measure_natural_width()</code>、<code>measure_natural_height(for_width)</code> 与 <code>relayout_children(x, y, w, h)</code>，支持：</li>
+<li><code>LayoutConstraints</code>：固定宽高、<code>min/max</code> 约束、<code>flex_grow</code> 比例权重、<code>col_span</code> 网格跨列、<code>visible</code> 隐藏自动收拢占位以及基于分配宽度的多行文本动态折行测高（<code>height_for_width</code>）。</li>
+</ul>
+<hr />
+<h2 id="6-design-system-2d">6. Design System 色板与 2D 绘制体系<a class="headerlink" href="#6-design-system-2d" title="Permanent link">&para;</a></h2>
+<p>源码对应文件：<a href="https://github.com/JunjieDuan/Modern-Fltk/blob/main/src/theme/palette.rs"><code>src/theme/palette.rs</code></a>、<a href="https://github.com/JunjieDuan/Modern-Fltk/blob/main/src/theme/zinc.rs"><code>src/theme/zinc.rs</code></a>、<a href="https://github.com/JunjieDuan/Modern-Fltk/blob/main/src/drawing/primitives.rs"><code>src/drawing/primitives.rs</code></a>。</p>
+<blockquote>
+<p><strong>工程命名说明</strong>：受仓库安全内容排除策略约束，项目内任何源码与文档文件名均避免匹配敏感词模式，因此主题色板模块统一命名为 <a href="https://github.com/JunjieDuan/Modern-Fltk/blob/main/src/theme/palette.rs"><code>src/theme/palette.rs</code></a>。</p>
+</blockquote>
+<ul>
+<li><strong>语义化色板</strong>：所有控件严禁硬编码颜色值，统一从当前活跃 <code>ThemeTokens</code> 读取 <code>background</code>、<code>foreground</code>、<code>card</code>、<code>primary</code>、<code>secondary</code>、<code>muted</code>、<code>border</code>、<code>focus_ring</code>、<code>danger</code>、圆角（<code>radius_small = 6</code>、<code>radius_medium = 8</code>）与间距基准（<code>spacing_unit = 4</code>）。</li>
+<li><strong>高 DPI 缩放策略</strong>：API 全程接收逻辑像素（Logical Pixels），高分屏物理像素换算交由 FLTK <code>screen_scale</code> 底层图形驱动自动完成。</li>
+<li><strong>阴影与焦点环</strong>：鉴于 FLTK 2D 绘制层无 GPU 高斯模糊合成器，卡片与按钮采用 <code>1px</code> 语义边框配合底部 <code>1px</code> 柔和阶梯投影近似表达立体感；焦点环采用现代浏览器 <code>:focus-visible</code> 策略（仅键盘 <code>Tab</code> 导航时渲染外圈 Focus Ring，鼠标点击不残留刺眼外框）。</li>
+</ul>
+<hr />
+<h2 id="7-fltk-rs-cfltk">7. <code>fltk-rs</code> / <code>cfltk</code> 十七大底层防坑铁律（后续迭代必读）<a class="headerlink" href="#7-fltk-rs-cfltk" title="Permanent link">&para;</a></h2>
+<p>在组件扩展与交互排查中，我们定位并验证了以下 17 条 <code>fltk-rs 1.5.24</code> / <code>cfltk</code> 关键底层机制，后续维护时必须严格遵守：</p>
+<ol>
+<li><strong>非 <code>Fl_Widget</code> 子类的 <code>super_draw</code> 与 <code>super_handle_first</code> 默认行为</strong></li>
+<li><code>cfltk</code> 宏对 <code>Fl_Group</code>、<code>Fl_Menu_Button</code>、<code>Fl_Window</code> 等子类默认开启 <code>super_draw = true</code> 且 <code>super_handle_first = true</code>。</li>
+<li><strong>铁律</strong>：凡自绘背景并手动调用 <code>draw_children()</code> 的 <code>Group</code> 包装器（如 <code>Card</code>、<code>Input</code>、<code>Textarea</code>）<strong>必须显式调用 <code>.super_draw(false)</code></strong>，否则子控件会被重复绘制两遍；凡自定义弹出交互的控件（如 <code>Select</code>）必须基于纯 <code>fltk::widget::Widget</code> 构建，禁止包裹 <code>Fl_Menu_Button</code> 以免触发原生与自定义双弹窗。</li>
+<li><strong><code>Fl_Scroll</code> 内边距锚点与防窗口缩放累积漂移铁律</strong></li>
+<li>C++ <code>Fl_Scroll::draw()</code> 每次重绘都会重算 <code>xposition_ = innerchild.x - min_child_x</code>。若 <code>Scroll</code> 设有 <code>padding &gt; 0</code> 且无原点锚点，<code>xposition_</code> / <code>yposition_</code> 会变为负数（如 <code>-4</code>），在下一次窗口 <code>WM_SIZE</code> 布局时叠加形成 <code>-4 -&gt; -8 -&gt; -12</code> 的单向不可逆漂移！</li>
+<li><strong>铁律</strong>：<a href="https://github.com/JunjieDuan/Modern-Fltk/blob/main/src/widgets/scroll.rs"><code>src/widgets/scroll.rs</code></a> 必须在 <code>(base_x, base_y)</code> 固定放置一个 <code>1x1</code> 可见 <code>NoBox</code> 的 <code>top_anchor</code> 原点锚点，并在每次 <code>relayout_children</code> 时将滚动偏移严格钳制在 <code>[0, max_scroll]</code> 闭区间内。</li>
+<li><strong>窗口自由拉伸必须使用 <code>size_range</code> 而非 <code>make_resizable(true)</code></strong></li>
+<li>C++ <code>Fl_Window::is_resizable()</code> 实际检查 <code>minw != maxw || minh != maxh</code>（即 <code>size_range</code>），而 <code>make_resizable(true)</code> 会触发 <code>Fl_Group::init_sizes()</code> 按初始比例强行扭曲子控件坐标。</li>
+<li><strong>铁律</strong>：<code>Window</code> 统一设置 <code>fltk_window.make_resizable(false)</code> 配合 <code>fltk_window.size_range(min_w, min_h, 0, 0)</code>，既保留系统四边拖拽缩放与最大化按钮，又让 Rust 布局引擎 100% 独占几何计算权。</li>
+<li><strong>Win32 GDI 下空心圆环绘制规则</strong></li>
+<li>在 Windows GDI 后端中，<code>fltk::draw::draw_circle</code> 内部调用 Win32 <code>Ellipse()</code>，会使用当前活跃画刷将圆内部实心填满。</li>
+<li><strong>铁律</strong>：绘制单选框（<code>RadioGroup</code>）等空心圆环时，必须使用两次同心 <code>draw::draw_circle_fill</code>（先画外圆边框色，再画内圆背景色）实现跨平台一致的圆环效果。</li>
+<li><strong><code>SvgImage</code> 栅格化前必须调用 <code>normalize()</code></strong></li>
+<li><code>fltk::image::SvgImage</code> 采用惰性光栅化，在 <code>scale(...)</code> 后直接调用 <code>to_rgb()</code> 会触发内部空指针断言。</li>
+<li><strong>铁律</strong>：任何 SVG 转位图流程必须严格遵循 <code>from_data -&gt; scale -&gt; normalize() -&gt; to_rgb()</code> 顺序。</li>
+<li><strong><code>Fl_Tree</code> 动态换肤必须遍历已有 <code>TreeItem</code></strong></li>
+<li><code>Fl_Tree</code> 在创建节点时会将当时的前景色/背景色缓存在每个 <code>TreeItem</code> 实例内部，后续仅修改 <code>tree.set_item_labelfgcolor(...)</code> 只对新建节点生效。</li>
+<li><strong>铁律</strong>：在 <code>apply_theme</code> 回调中必须遍历 <code>tree.get_items()</code> 逐项同步更新已存在节点的文本色与底色。</li>
+<li><strong>内嵌 C++ <code>Fl_Scrollbar</code> 成员不可挂载 Rust <code>draw/handle</code> 闭包</strong></li>
+<li><code>Fl_Scroll::scrollbar()</code> 与 <code>Fl_Table::scrollbar()</code> 返回的是宿主内部直接持有的普通 C++ <code>Fl_Scrollbar</code> 成员，而非 <code>Fl_Scrollbar_Derived</code> 派生类实例。</li>
+<li><strong>铁律</strong>：严禁对内嵌 <code>Scrollbar</code> 调用 <code>.draw(...)</code> 或 <code>.super_draw(false)</code>；必须在外部 <code>Scroll</code> / <code>Table</code> / <code>Tree</code> 自身的 <code>Derived::draw</code> 后置钩子中只读查询 <code>Scrollbar</code> 数值并覆盖重绘无箭头胶囊滑块。</li>
+<li><strong>浮层点击外部收起（Click-Outside）必须吸收配对的 <code>FL_RELEASE</code></strong></li>
+<li>在 <code>Fl_Group::handle</code> 中，若顶层遮罩层在 <code>FL_PUSH</code> 时立即调用 <code>hide()</code>，后续鼠标抬起的 <code>FL_RELEASE</code> 会穿透落入遮罩下方的背景控件（如绑定 <code>CallbackTrigger::Release</code> 的 <code>Table</code>）。</li>
+<li><strong>铁律</strong>：<a href="https://github.com/JunjieDuan/Modern-Fltk/blob/main/src/widgets/overlay.rs"><code>src/widgets/overlay.rs</code></a> 在点击外部关闭浮层时，视觉上立即清空活动浮层重绘，但保持透明遮罩吸收完紧随其后的 <code>FL_DRAG</code> / <code>FL_RELEASE</code> 后再执行 <code>hide()</code>。</li>
+<li><strong>无头 Linux 字体枚举保护与离屏 <code>ImageSurface</code> 快照</strong></li>
+<li>Linux X11/Pango 下 <code>fltk::app::get_font_names()</code> 会调用 <code>fl_open_display()</code>，在无 <code>$DISPLAY</code>/<code>$WAYLAND_DISPLAY</code> 的纯逻辑测试容器中会直接终止进程；同时屏幕级 <code>Fl_read_image</code> 受 <code>WM_PAINT</code> 队列延迟与窗口遮挡影响。</li>
+<li><strong>铁律</strong>：<a href="https://github.com/JunjieDuan/Modern-Fltk/blob/main/src/theme/typography.rs"><code>src/theme/typography.rs</code></a> 在无显示环境变量时跳过系统字体枚举；<code>Window.capture_rgb()</code> 统一使用 <code>fltk::surface::ImageSurface</code> 在内存中同步离屏光栅化整棵窗口控件树。</li>
+<li><strong>多显示器混合 DPI（如 <code>125% &lt;-&gt; 100% &lt;-&gt; 150%</code>）下无边框窗口拖拽铁律</strong><ul>
+<li>在 Win32 Per-Monitor DPI v2 驱动（<code>Fl_win32.cxx</code>）中，同时存在三处底层耦合陷阱：① <code>Fl::e_x_root = int(pt.x / scale(window-&gt;screen_num()))</code> 按当前窗口所属屏幕缩放比换算，跨屏切换瞬间会发生数百单位的坐标跳变；② <code>fl_win.set_pos(nx, ny)</code> 传入未变宽高时携带 <code>SWP_NOSIZE</code>，触发 <code>WM_MOVE</code> 先改写 <code>screen_num</code> 却不重设物理 HWND 尺寸，进而令 <code>WM_DPICHANGED</code> 误判或以左上角 <code>lParam_rect</code> 瞬移窗口并篡改逻辑宽高；③ 偏离中心抓取标题栏跨屏重缩放后，新物理中心可能退回旧屏幕触发每帧来回震荡（Ping-Pong）。</li>
+<li><strong>铁律</strong>：<a href="https://github.com/JunjieDuan/Modern-Fltk/blob/main/src/widgets/titlebar.rs"><code>src/widgets/titlebar.rs</code></a> 与 <a href="https://github.com/JunjieDuan/Modern-Fltk/blob/main/src/widgets/window.rs"><code>src/widgets/window.rs</code></a> 必须维护权威逻辑宽高 <code>(logical_w, logical_h)</code>，在拖拽中还原连续物理光标坐标 <code>event_x_root() * scale</code>，跨屏前将新物理中心钳制在目标屏幕内侧 <code>8px</code> 并平滑重锚定 <code>grab_ratio</code>；由于 <code>Fl_Window::screen_num(int)</code> 在 <code>shown()</code> 为真时被 C++ 忽略，跨屏瞬间须先将窗口物理中心落入目标屏触发 <code>WM_MOVE</code> 切换 <code>wd-&gt;screen_num</code>，再绕过 <code>SWP_NOSIZE</code> 原子更新物理 HWND 尺寸。</li>
+</ul>
+</li>
+<li><strong>Win32 无边框窗口任务栏图标、前台置顶与托盘单击显隐铁律</strong><ul>
+<li>上游 FLTK <code>Fl_win32.cxx</code>（<code>makeWindow</code>）将所有 <code>!w-&gt;border()</code> 无边框窗口视作弹出菜单，强制附加 <code>WS_EX_TOOLWINDOW</code> 并调用 <code>SW_SHOWNOACTIVATE</code>，导致：① 系统任务栏与 <code>Alt+Tab</code> 隐藏该窗口；② 程序启动时窗口被压在当前全屏 IDE/浏览器底层不可见；③ 跨进程从系统托盘唤醒时，单纯调用 <code>BringWindowToTop</code> 被 Windows 前台锁拦截，仅闪烁任务栏却不抬升窗口 Z 序；④ 左键单击托盘时若不检查窗口是否被其他普通窗口遮挡，会把本就压在底层的窗口先执行一次隐藏，导致用户必须点两次才看到界面。</li>
+<li><strong>铁律</strong>：<a href="https://github.com/JunjieDuan/Modern-Fltk/blob/main/src/widgets/window.rs"><code>src/widgets/window.rs</code></a> 与 <a href="https://github.com/JunjieDuan/Modern-Fltk/blob/main/src/runtime.rs"><code>src/runtime.rs</code></a> 在非模态无边框窗口创建、<code>App.run()</code> 首帧与 <code>present_window</code> 唤醒时，必须使用 64 位 <code>HWND</code> 签名清除 <code>WS_EX_TOOLWINDOW | WS_EX_WINDOWEDGE</code>、设置 <code>WS_EX_APPWINDOW | WS_SYSMENU | WS_MINIMIZEBOX</code>，通过 <code>HWND_TOPMOST -&gt; HWND_NOTOPMOST</code> + <code>AttachThreadInput</code> + <code>SetForegroundWindow</code> 将窗口抬升至非置顶层 <code>#1</code> 前台（不残留永久置顶标志），且 <code>toggle_visible</code> 在窗口被其他普通窗口遮挡时优先执行唤醒置顶而非隐藏。</li>
+</ul>
+</li>
+<li><strong><code>super_draw(false)</code> 容器与 <code>Fl_Table</code> 鼠标拖选局部脏区（<code>Damage::Child</code>）防擦除铁律</strong><ul>
+<li>当用户在 <code>Input</code>、<code>Textarea</code>、<code>CodeBlock</code>、<code>Table</code>、<code>DataGrid</code> 或 <code>ListView</code> 内按住鼠标滑动选中文本/多行时，C++ 原生控件仅在自身标记局部增量脏区并向祖先链传播 <code>Damage::Child</code>（而非整窗 <code>Damage::All</code>）：① 若外层 <code>super_draw(false)</code> 容器（如 <code>Card</code>、<code>Collapsible</code>、<code>CodeBlock</code>）未检查 <code>damage_type() != Damage::Child</code> 就无条件重涂整块实心底色，随后 <code>draw_children()</code> 仅调用 <code>update_child</code> 局部重绘被拖动的那一个子控件或 1～2 个字符，就会把容器内所有兄弟控件与未拖选的文本瞬间抹黑擦除；② C++ <code>Fl_Table::draw()</code> 第 1321 行即使在 <code>Damage::Child</code> 下也会无条件调用 <code>draw_box(box(), ...)</code>，若将 <code>TableRow</code> 设为实心 <code>FrameType::FlatBox</code> 便会瞬间抹空表头与所有未变动行。</li>
+<li><strong>铁律</strong>：所有 <code>super_draw(false)</code> 外层容器必须仅在 <code>grp.damage_type() != Damage::Child</code> 时绘制实心背景底板（或如 <code>Input</code>/<code>Textarea</code> 调用 <code>grp.draw_child</code> 强制全量绘制内部编辑域）；所有 <code>TableRow</code>（<code>Table</code>、<code>DataGrid</code>、<code>ListView</code>）必须统一使用 <code>FrameType::NoBox</code> 并在后置钩子中描边；中性单色主题（如 <code>zinc-dark</code>）文本选区底色使用高对比 <code>ThemeTokens::text_selection_bg()</code> 避免白底白字冲突。</li>
+</ul>
+</li>
+<li><strong><code>Fl_Scroll</code> 原生滚动平移下的子容器实时坐标读取铁律（严禁缓存 <code>last_rect</code>）</strong><ul>
+<li>当 <code>Tabs</code>、<code>SplitPane</code> 等内部自带局部重排逻辑（如点击切换标签页 <code>select_tab</code>、拖拽分割条 <code>apply_current_split</code>）的复合容器嵌套在 <code>Scroll</code> 内时，用户滚动滚轮或拖动滚动条会由 C++ <code>Fl_Scroll::scroll_to()</code> 直接平移外层 <code>outer_group.x()/y()</code>，<strong>期间不会回调 Rust <code>ContainerNode::layout_in_rect</code></strong>。若子容器使用上次 <code>layout_in_rect</code> 缓存的 <code>last_rect</code> 重排内部面板，就会把面板贴回滚动前的旧 <code>y</code> 坐标（向下滚后点击标签出现大段空白断层，向上滚后点击标签导致内容钻入标签栏下方被截断）。</li>
+<li><strong>铁律</strong>：任何非顶层浮层的内联复合容器（如 <a href="https://github.com/JunjieDuan/Modern-Fltk/blob/main/src/widgets/tabs.rs"><code>src/widgets/tabs.rs</code></a>、<a href="https://github.com/JunjieDuan/Modern-Fltk/blob/main/src/widgets/split.rs"><code>src/widgets/split.rs</code></a>）严禁缓存 <code>last_rect</code> 用于后续局部重排，必须始终实时读取 <code>(outer_group.x(), outer_group.y(), outer_group.w(), outer_group.h())</code>。</li>
+</ul>
+</li>
+<li><strong><code>Fl_Table::set_rows(n)</code> 动态扩容时的默认 <code>50px</code> 行高陷阱与命中对齐铁律</strong><ul>
+<li>上游 C++ <code>Fl_Table::rows(int val)</code> 在行数增加（<code>val &gt; old_rows</code>）时，会将所有新增行的高度硬编码初始化为 <code>50px</code>（<code>while (val &gt; _rowheights.size()) _rowheights.push_back(50)</code>），无视此前调用过的 <code>set_row_height_all(row_h)</code>！同时 <code>Fl_Table::scrollbar</code> 在首次完整绘制或滚轮触发时，会将滚动步长量化对齐到顶行边界（<code>scroll_y</code> 不等于手算像素值）。若 Rust 侧仍按固定 <code>row_h</code> 整除计算悬停/点击行号，当页大小从 10 条切到 25 条或滚动列表时，就会发生<strong>鼠标在第 15 行但高亮/点击落到上方第 10 行</strong>的累积错位。</li>
+<li><strong>铁律</strong>：<code>src/widgets/datagrid.rs</code>、<code>src/widgets/table.rs</code> 与 <code>src/widgets/listview.rs</code> 在每次调用 <code>set_rows</code>、<code>set_virtual_source</code> 或 <code>append_row</code> 之后，<strong>必须立即重新调用 <code>set_row_height_all(row_h)</code></strong>；且单元格鼠标悬停/点击命中测试必须优先查询 <code>TableRow::visible_cells()</code> + <code>TableRow::find_cell(TableContext::Cell, r, c)</code> 真实绘制矩形，确保绘制坐标与命中坐标 100% 像素级一致。</li>
+</ul>
+</li>
+<li><strong><code>cfltk</code> 派生控件 <code>super_handle_first = true</code> 默认前置陷阱</strong><ul>
+<li>在 <code>cfl_widget.hpp</code> 中，<code>Widget_Derived&lt;T&gt;::super_handle_first</code> 默认值为 <code>true</code>，意味着 C++ 基类 <code>T::handle(event)</code> 会在 Rust <code>.handle(...)</code> 闭包<strong>之前</strong>抢先执行（即使 Rust 闭包返回 <code>true</code> 也无法阻止！）。</li>
+<li><strong>铁律</strong>：对于需要拦截合成按键或自定义点击逻辑的 <code>Fl_Input</code>（如 <code>DataGrid</code> 原地编辑器）与 <code>TableRow</code>，必须显式调用 <code>.super_handle_first(false)</code>，防止合成 <code>simulate_key</code> 触发 <code>Fl_Input::handle_key()</code> 读取未初始化的全局 <code>Fl::e_text</code> 引发非法内存访问，或防止 <code>Fl_Table</code> 在 <code>FL_RELEASE</code> 时覆盖复选框/右键选中行。</li>
+</ul>
+</li>
+<li><strong><code>WindowOverlayHost::sync_window_size</code> 同尺寸内部重排防误关浮层铁律</strong><ul>
+<li>动态控件（如 <code>Badge.set_text</code>、<code>Timeline</code>、<code>FormField.set_error</code>）修改内容时会向上触发 <code>WindowNode::relayout_with_size</code>。</li>
+<li><strong>铁律</strong>：<code>overlay_host.sync_window_size(win_w, win_h)</code> 仅在窗口真实外框尺寸 <code>(win_w, win_h)</code> 发生改变时才可收起当前弹出层（<code>dismiss_popup()</code>），严禁在同尺寸内部局部重排时无条件收起右键菜单或下拉框。</li>
+</ul>
+</li>
+<li><strong>鼠标穿透型窗口内顶层浮层（如圆角 <code>Tooltip</code>）实现铁律</strong><ul>
+<li>窗口内自绘悬浮层（如 <code>Tooltip</code> 气泡）对底层 <code>Widget</code> 调用 <code>.deactivate()</code> 后，在 <code>Fl_Group::draw_children()</code> 与 <code>Window.capture_rgb()</code> 离屏光栅化中依然 100% 正常渲染可见，但 C++ <code>Fl_Group::handle</code> 与 <code>simulate_*</code> 命中链会自动将其跳过，实现零遮挡、零闪烁的鼠标完全穿透效果。</li>
+</ul>
+</li>
+</ol>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+  <script>var tabs=__md_get("__tabs");if(Array.isArray(tabs))e:for(var set of document.querySelectorAll(".tabbed-set")){var labels=set.querySelector(".tabbed-labels");for(var tab of tabs)for(var label of labels.getElementsByTagName("label"))if(label.innerText.trim()===tab){var input=document.getElementById(label.htmlFor);input.checked=!0;continue e}}</script>
+
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8z"/></svg>
+  回到页面顶部
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+    
+      
+      <nav class="md-footer__inner md-grid" aria-label="页脚" >
+        
+          
+          <a href="../components/" class="md-footer__link md-footer__link--prev" aria-label="上一页: 已实现组件矩阵总表">
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+            </div>
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                上一页
+              </span>
+              <div class="md-ellipsis">
+                已实现组件矩阵总表
+              </div>
+            </div>
+          </a>
+        
+        
+      </nav>
+    
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "..", "features": ["navigation.tabs", "navigation.tabs.sticky", "navigation.sections", "navigation.expand", "navigation.top", "navigation.footer", "toc.follow", "search.suggest", "search.highlight", "content.code.copy", "content.code.annotate", "content.tabs.link"], "search": "../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "\u5df2\u590d\u5236", "clipboard.copy": "\u590d\u5236", "search.result.more.one": "\u5728\u8be5\u9875\u4e0a\u8fd8\u6709 1 \u4e2a\u7b26\u5408\u6761\u4ef6\u7684\u7ed3\u679c", "search.result.more.other": "\u5728\u8be5\u9875\u4e0a\u8fd8\u6709 # \u4e2a\u7b26\u5408\u6761\u4ef6\u7684\u7ed3\u679c", "search.result.none": "\u6ca1\u6709\u627e\u5230\u7b26\u5408\u6761\u4ef6\u7684\u7ed3\u679c", "search.result.one": "\u627e\u5230 1 \u4e2a\u7b26\u5408\u6761\u4ef6\u7684\u7ed3\u679c", "search.result.other": "# \u4e2a\u7b26\u5408\u6761\u4ef6\u7684\u7ed3\u679c", "search.result.placeholder": "\u952e\u5165\u4ee5\u5f00\u59cb\u641c\u7d22", "search.result.term.missing": "\u7f3a\u5c11", "select.version": "\u9009\u62e9\u5f53\u524d\u7248\u672c"}, "version": null}</script>
+    
+    
+      <script src="../assets/javascripts/bundle.a5f9d56c.min.js"></script>
+      
+    
+  </body>
+</html>
