@@ -5,22 +5,51 @@ build-backend = "maturin"
 [project]
 name = "modernfltk"
 version = "0.1.0"
-description = "A modern cross-platform Python GUI framework built on Rust fltk-rs and PyO3"
+description = "A modern cross-platform Python desktop GUI framework powered by Rust fltk-rs and PyO3"
 readme = "README.md"
 requires-python = ">=3.10"
-license = { text = "MIT" }
+license = { file = "LICENSE" }
+authors = [
+    { name = "JunjieDuan" },
+]
+keywords = [
+    "gui",
+    "desktop",
+    "ui",
+    "widgets",
+    "fltk",
+    "rust",
+    "pyo3",
+    "cross-platform",
+]
 classifiers = [
-    "Development Status :: 3 - Alpha",
+    "Development Status :: 4 - Beta",
+    "Environment :: Win32 (MS Windows)",
+    "Environment :: MacOS X",
+    "Environment :: X11 Applications",
     "Intended Audience :: Developers",
     "License :: OSI Approved :: MIT License",
+    "Operating System :: Microsoft :: Windows",
+    "Operating System :: POSIX :: Linux",
+    "Operating System :: MacOS",
     "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
     "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
     "Programming Language :: Rust",
+    "Topic :: Desktop Environment",
     "Topic :: Software Development :: User Interfaces",
+    "Typing :: Typed",
 ]
+
+[project.urls]
+Homepage = "https://junjieduan.github.io/Modern-Fltk/"
+Documentation = "https://junjieduan.github.io/Modern-Fltk/"
+Repository = "https://github.com/JunjieDuan/Modern-Fltk"
+Issues = "https://github.com/JunjieDuan/Modern-Fltk/issues"
+Changelog = "https://github.com/JunjieDuan/Modern-Fltk/blob/main/CHANGELOG.md"
 
 [project.optional-dependencies]
 dev = [
@@ -37,6 +66,15 @@ docs = [
 python-source = "python"
 module-name = "modernfltk._core"
 features = ["extension-module"]
+strip = true
+exclude = [
+    "docs/**",
+    "site/**",
+    "examples/**",
+    "tests/**",
+    ".github/**",
+    "mkdocs.yml",
+]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

@@ -3,9 +3,15 @@ name = "modernfltk"
 version = "0.1.0"
 edition = "2021"
 rust-version = "1.77"
-description = "A modern cross-platform Python GUI framework powered by Rust, PyO3, and fltk-rs"
+authors = ["JunjieDuan"]
+description = "A modern cross-platform Python desktop GUI framework powered by Rust, PyO3, and fltk-rs"
 license = "MIT"
 readme = "README.md"
+homepage = "https://junjieduan.github.io/Modern-Fltk/"
+documentation = "https://junjieduan.github.io/Modern-Fltk/"
+repository = "https://github.com/JunjieDuan/Modern-Fltk"
+keywords = ["gui", "python", "pyo3", "fltk", "desktop"]
+categories = ["gui"]
 
 [lib]
 name = "modernfltk"
