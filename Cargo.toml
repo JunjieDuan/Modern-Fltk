@@ -22,3 +22,6 @@ global-hotkey = { version = "=0.10.0", default-features = false }
 png = "0.18"
 pyo3 = { version = ">=0.23.0, <0.24.0", features = ["abi3-py310"] }
 tray-icon = { version = "=0.24.2", default-features = false, features = ["gtk"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+gtk = "0.18"

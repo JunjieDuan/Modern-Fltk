@@ -286,6 +286,13 @@ pub fn drain_tray_events() {
             runtime::dispatch_event(&cb, ev_obj);
         }
     }
+
+    #[cfg(target_os = "linux")]
+    if has_active_trays() && gtk::is_initialized() {
+        while gtk::events_pending() {
+            let _ = gtk::main_iteration_do(false);
+        }
+    }
 }
 
 fn build_native_tray_icon(icon_source: &str) -> MfltkResult<NativeTrayIcon> {
@@ -333,6 +340,12 @@ impl SystemTray {
     #[pyo3(signature = (icon="activity", tooltip="ModernFltk", menu_on_left_click=false))]
     pub fn new(icon: &str, tooltip: &str, menu_on_left_click: bool) -> PyResult<Self> {
         runtime::ensure_gui_thread()?;
+        #[cfg(target_os = "linux")]
+        if !gtk::is_initialized() {
+            gtk::init().map_err(|e| {
+                MfltkError::General(format!("Failed to initialize GTK for Linux SystemTray: {e}"))
+            })?;
+        }
         ensure_tray_global_handlers();
 
         let (_id, widget_id) = runtime::next_entity_id("system-tray")?;

@@ -715,6 +715,7 @@ version = "0.1.0"
 dependencies = [
  "fltk",
  "global-hotkey",
+ "gtk",
  "png",
  "pyo3",
  "tray-icon",
