@@ -4,7 +4,7 @@ build-backend = "maturin"
 
 [project]
 name = "modernfltk"
-version = "0.1.0"
+version = "0.1.1"
 description = "A modern cross-platform Python desktop GUI framework powered by Rust fltk-rs and PyO3"
 readme = "README.md"
 requires-python = ">=3.10"

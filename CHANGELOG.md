@@ -4,6 +4,12 @@ All notable changes to `ModernFltk` are documented in this file.
 
 ---
 
+## [0.1.1] - 2026-12-01
+
+- Fix UTF-8 encoding of Chinese README description rendered on PyPI and pass explicit `--repo` to `gh release` asset publisher.
+
+---
+
 ## [0.1.0] - 2026-12-01 (v1.0 Release Candidate)
 
 ### Highlights

@@ -193,7 +193,7 @@ def test_public_symbols_exist() -> None:
         "ModernFltkCallbackError",
     }
     assert expected == set(modernfltk.__all__)
-    assert modernfltk.__version__ == "0.1.0"
+    assert modernfltk.__version__ == "0.1.1"
     for cls in (
         App,
         I18n,
