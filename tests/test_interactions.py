@@ -76,6 +76,7 @@ def _slice_rect_bytes(
 # ---------------------------------------------------------------------------
 
 
+@pytest.mark.gui
 def test_invalid_font_on_app_init_rolls_back_cleanly() -> None:
     code = """
 import sys

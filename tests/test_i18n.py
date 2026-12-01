@@ -7,6 +7,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 from modernfltk import (
     Alert,
     App,
@@ -371,6 +373,7 @@ def test_live_three_language_hotswap_and_intrinsic_relayout(gui_app: App) -> Non
     assert app.callback_error_count == baseline_errs
 
 
+@pytest.mark.gui
 def test_app_init_locale_parameter_in_fresh_process() -> None:
     code = (
         "from modernfltk import App, I18n; "

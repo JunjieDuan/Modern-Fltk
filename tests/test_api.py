@@ -737,9 +737,9 @@ def test_event_loop_callbacks_and_callback_exception_isolation(gui_app: App) -> 
     worker_thread.start()
 
     gui_app.after(20, lambda: ok_btn.click())
-    gui_app.after(45, lambda: bad_btn.click())
-    gui_app.after(70, lambda: ok_btn.click())
-    gui_app.after(110, lambda: cancel_btn.click())
+    gui_app.after(60, lambda: bad_btn.click())
+    gui_app.after(110, lambda: ok_btn.click())
+    gui_app.after(240, lambda: cancel_btn.click())
 
     gui_app.run()
     worker_thread.join(timeout=5)
