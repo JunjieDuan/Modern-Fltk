@@ -1,5 +1,5 @@
-site_name: ModernFltk 官方文档
-site_description: 基于 Rust fltk-rs 与 Python PyO3 构建的现代跨平台桌面 GUI 框架
+site_name: ModernFltk
+site_description: 基于 Rust fltk-rs 与 PyO3 构建的现代跨平台 Python 桌面 GUI 框架
 site_author: JunjieDuan
 site_url: https://junjieduan.github.io/Modern-Fltk/
 repo_url: https://github.com/JunjieDuan/Modern-Fltk
@@ -8,6 +8,7 @@ edit_uri: blob/main/docs/
 
 exclude_docs: |
   README.md
+  components.md
   roadmap-v1.md
   roadmap-v1.1.md
   roadmap-v1.2.md
@@ -23,19 +24,17 @@ theme:
       accent: blue
       toggle:
         icon: material/weather-sunny
-        name: 切换至浅色阅读模式
+        name: 切换至浅色模式
     - media: "(prefers-color-scheme: light)"
       scheme: default
       primary: indigo
       accent: blue
       toggle:
         icon: material/weather-night
-        name: 切换至深色阅读模式
+        name: 切换至深色模式
   features:
     - navigation.tabs
     - navigation.tabs.sticky
-    - navigation.sections
-    - navigation.expand
     - navigation.top
     - navigation.footer
     - toc.follow
@@ -77,35 +76,114 @@ markdown_extensions:
 
 nav:
   - 首页: index.md
-  - 快速上手:
-      - 环境安装与构建: getting-started/installation.md
-      - 5 分钟快速入门: getting-started/quickstart.md
-      - 核心理念与通用协议: getting-started/core-concepts.md
-  - 核心指南:
-      - 主题系统与自定义配色: guides/theming.md
-      - 声明式布局引擎详解: guides/layout.md
-      - 响应式状态与多线程并发: guides/state-and-async.md
-      - 多国语国际化与热切换: guides/i18n.md
-      - 桌面壳集成与状态持久化: guides/storage-and-desktop.md
-      - 自动化测试与 EXE 打包: guides/testing-and-packaging.md
-  - 组件详解:
-      - 组件全景速查索引: components/overview.md
-      - 01. 窗口与桌面系统壳: components/window-and-shell.md
-      - 02. 布局与分栏容器: components/layout.md
-      - 03. 文本排版、图标与头像: components/typography-and-media.md
-      - 04. 按钮与分段控制器: components/buttons.md
-      - 05. 文本、数值与标签输入: components/inputs.md
-      - 06. 开关、单选与可搜索多选: components/selection.md
-      - 07. 滑块与日期/时间/路径选择器: components/pickers-and-sliders.md
-      - 08. 表单校验与双栏穿梭框: components/forms-and-transfer.md
-      - 09. 导航栏、分页、步骤条与时间轴: components/navigation.md
-      - 10. 抽屉、命令面板与通知反馈: components/overlays-and-feedback.md
-      - 11. 数据网格 DataGrid、表格与树: components/tables-and-trees.md
-      - 12. Dashboard 图表与监控大屏: components/charts.md
-      - 13. 代码高亮、Markdown 与 2D 画布: components/code-markdown-canvas.md
-  - 实战项目案例:
-      - 四大旗舰桌面工程拆解: showcase/index.md
-  - API 与底层架构:
-      - 97 项导出符号与 Event 字典: reference/api-index.md
-      - 已实现组件矩阵总表: components.md
-      - Rust/PyO3 架构与 17 条工程铁律: architecture.md
+  - 开发指南:
+      - 框架简介与选型: guide/introduction.md
+      - 安装与环境配置: guide/installation.md
+      - 快速上手教程: guide/quickstart.md
+      - 核心概念与通用方法: guide/concepts.md
+      - 声明式布局指南: guide/layout.md
+      - 主题与色彩定制: guide/theming.md
+      - 状态管理与多线程并发: guide/state-and-tasks.md
+      - 多国语国际化 (i18n): guide/i18n.md
+      - 桌面集成、测试与打包: guide/packaging.md
+  - 组件库:
+      - 组件总览 (75): components/index.md
+      - 通用 (General):
+          - Button 按钮: components/general/button.md
+          - Icon 图标: components/general/icon.md
+          - Text 文本排版: components/general/text.md
+          - Kbd 键盘按键: components/general/kbd.md
+      - 布局 (Layout):
+          - Flex 弹性布局: components/layout/flex.md
+          - Grid 网格布局: components/layout/grid.md
+          - Card 卡片容器: components/layout/card.md
+          - SplitPane 分割面板: components/layout/split-pane.md
+          - Scroll 滚动视图: components/layout/scroll.md
+          - Separator 分割线: components/layout/separator.md
+          - Spacer 空白弹簧: components/layout/spacer.md
+      - 窗口与系统壳 (Shell):
+          - Window 应用窗口: components/shell/window.md
+          - TitleBar 无边框标题栏: components/shell/title-bar.md
+          - MenuBar 顶部菜单栏: components/shell/menu-bar.md
+          - StatusBar 底部状态栏: components/shell/status-bar.md
+          - SystemTray 系统托盘: components/shell/system-tray.md
+          - GlobalHotkey 全局热键: components/shell/global-hotkey.md
+      - 导航 (Navigation):
+          - Sidebar 侧边导航栏: components/navigation/sidebar.md
+          - Tabs 标签页: components/navigation/tabs.md
+          - SegmentedControl 分段控制器: components/navigation/segmented-control.md
+          - Breadcrumb 面包屑: components/navigation/breadcrumb.md
+          - Pagination 分页器: components/navigation/pagination.md
+          - Steps 步骤条: components/navigation/steps.md
+          - CommandPalette 命令面板: components/navigation/command-palette.md
+      - 数据录入 (Data Entry):
+          - FormField 表单项与校验: components/data-entry/form-field.md
+          - Input 单行输入框: components/data-entry/input.md
+          - Textarea 多行文本域: components/data-entry/textarea.md
+          - NumberInput 数字输入框: components/data-entry/number-input.md
+          - TagInput 标签输入框: components/data-entry/tag-input.md
+          - Checkbox 复选框: components/data-entry/checkbox.md
+          - Switch 开关: components/data-entry/switch.md
+          - RadioGroup 单选框组: components/data-entry/radio-group.md
+          - Select 下拉选择框: components/data-entry/select.md
+          - ComboBox 可搜索下拉框: components/data-entry/combo-box.md
+          - MultiSelect 多选下拉框: components/data-entry/multi-select.md
+          - Transfer 穿梭框: components/data-entry/transfer.md
+          - Slider 滑块: components/data-entry/slider.md
+          - RangeSlider 区间双滑块: components/data-entry/range-slider.md
+          - DatePicker 日期选择器: components/data-entry/date-picker.md
+          - Calendar 日历面板: components/data-entry/calendar.md
+          - TimePicker 时间选择器: components/data-entry/time-picker.md
+          - ColorPicker 颜色选择器: components/data-entry/color-picker.md
+          - FilePicker 文件选择器: components/data-entry/file-picker.md
+          - FolderPicker 文件夹选择器: components/data-entry/folder-picker.md
+      - 数据展示 (Data Display):
+          - DataGrid 高级数据网格: components/data-display/data-grid.md
+          - Table 基础数据表格: components/data-display/table.md
+          - ListView 列表视图: components/data-display/list-view.md
+          - TreeView 树形视图: components/data-display/tree-view.md
+          - Timeline 时间轴: components/data-display/timeline.md
+          - Accordion 手风琴折叠面板: components/data-display/accordion.md
+          - Badge 状态徽标: components/data-display/badge.md
+          - Avatar 头像: components/data-display/avatar.md
+          - Image 图像与 SVG: components/data-display/image.md
+          - EmptyState 空状态: components/data-display/empty-state.md
+          - CodeBlock 代码高亮框: components/data-display/code-block.md
+          - MarkdownView Markdown 视图: components/data-display/markdown-view.md
+      - 图表与画布 (Charts & Canvas):
+          - StatCard 统计指标卡: components/charts/stat-card.md
+          - Sparkline 迷你趋势图: components/charts/sparkline.md
+          - LineChart 折线面积图: components/charts/line-chart.md
+          - BarChart 柱状条形图: components/charts/bar-chart.md
+          - DonutChart 环形占比图: components/charts/donut-chart.md
+          - Gauge 仪表盘: components/charts/gauge.md
+          - Canvas 2D 矢量画布: components/charts/canvas.md
+      - 反馈与浮层 (Feedback):
+          - Alert 警告提示横幅: components/feedback/alert.md
+          - Toast 轻提示通知队列: components/feedback/toast.md
+          - Tooltip 文字气泡提示: components/feedback/tooltip.md
+          - Notification 系统桌面通知: components/feedback/notification.md
+          - Modal 模态对话框: components/feedback/modal.md
+          - Dialog 原生系统对话框: components/feedback/dialog.md
+          - Drawer 抽屉面板: components/feedback/drawer.md
+          - Popover 气泡卡片: components/feedback/popover.md
+          - ContextMenu 右键上下文菜单: components/feedback/context-menu.md
+          - ProgressBar 进度条: components/feedback/progress-bar.md
+          - Spinner 加载旋转器: components/feedback/spinner.md
+          - Skeleton 骨架屏: components/feedback/skeleton.md
+  - API 参考:
+      - 导出符号总表: api/index.md
+      - App 应用运行时: api/app.md
+      - Theme / Color / Spacing: api/theme.md
+      - State 与 Timer: api/state-and-timer.md
+      - TaskContext 与 TaskHandle: api/tasks.md
+      - I18n 多国语中心: api/i18n.md
+      - AppStorage 本地存储: api/storage.md
+      - Event 与异常体系: api/events-and-errors.md
+  - 实战案例:
+      - 案例库总览: examples/index.md
+      - 企业级 CRUD 权限工作台: examples/crud-manager.md
+      - 系统任务管理器与十万行日志: examples/task-manager.md
+      - 可视化 DSP 节点编辑器: examples/node-editor.md
+      - 多国语流式 AI 聊天客户端: examples/ai-chat-client.md
+  - 架构设计: architecture.md

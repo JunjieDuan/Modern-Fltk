@@ -69,7 +69,7 @@ app.run()
 
 ## 文档阅读路线图
 
-1. **新手入门**：先阅读 [环境安装与构建](getting-started/installation.md) 与 [5 分钟快速入门](getting-started/quickstart.md)，掌握声明式上下文树与事件回调写法。
-2. **深入核心机制**：阅读 [主题系统](guides/theming.md)、[声明式布局引擎](guides/layout.md)、[响应式状态与多线程 `App.spawn`](guides/state-and-async.md) 与 [中英日国际化](guides/i18n.md)。
-3. **按需查阅组件**：进入 [组件全景速查索引](components/overview.md)，对照 **14 个带真实运行截图的专题页面**（全部源码位于仓库 [`examples/components/`](https://github.com/JunjieDuan/Modern-Fltk/tree/main/examples/components)）即拷即用。
-4. **参考大型工程结构**：查看 [四大旗舰桌面工程拆解](showcase/index.md) 与 [独立 EXE 打包指南](guides/testing-and-packaging.md)。
+1. **新手入门**：阅读 [安装与环境配置](guide/installation.md) 与 [快速上手教程](guide/quickstart.md)，掌握声明式上下文树与事件回调写法。
+2. **核心机制**：了解 [声明式布局指南](guide/layout.md)、[主题与色彩定制](guide/theming.md)、[状态管理与多线程并发](guide/state-and-tasks.md) 与 [多国语国际化](guide/i18n.md)。
+3. **单组件查阅**：进入 [组件总览（75 个独立组件页面）](components/index.md)，按 **通用、布局、桌面壳、导航、数据录入、数据展示、图表、反馈** 八大分类独立查阅每个组件的实时预览图、完整可运行示例与 API 参数表。
+4. **实战工程与打包**：查看 [实战案例库](examples/index.md) 与 [桌面集成、测试与打包](guide/packaging.md)。

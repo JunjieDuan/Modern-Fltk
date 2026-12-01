@@ -40,8 +40,8 @@ mkdocs build --strict   # 构建静态站点至 site/（GitHub Pages 直接部�
 
 核心工程文档入口：
 
-- **[MkDocs 文档站首页 (`docs/index.md`)](./docs/index.md)** 与 **[组件全景速查索引 (`docs/components/overview.md`)](./docs/components/overview.md)**
-- **[14 个分专题组件教学脚本 (`examples/components/README.md`)](./examples/components/README.md)**：涵盖全部 **97 个公开导出项**，可独立交互运行或一键导出文档截图
+- **[MkDocs 文档站首页 (`docs/index.md`)](./docs/index.md)** 与 **[75 个独立组件总览 (`docs/components/index.md`)](./docs/components/index.md)**
+- **[75 个单组件独立示例 (`examples/components/README.md`)](./examples/components/README.md)**：采用“一组件一文件”规范，涵盖全部可视化与系统组件，可独立运行或一键生成高清预览图
 - **[核心架构与底层工程规范 (`docs/architecture.md`)](./docs/architecture.md)**：线程/GIL 模型、两阶段销毁、布局协议与 17 条 `fltk-rs`/`cfltk` 防坑铁律
 - **[已实现组件与 API 手册 (`docs/components.md`)](./docs/components.md)**：当前已交付的 **97 个公开导出项**（78 个 UI/桌面壳组件 + `I18n` / `AppStorage` / `TaskContext` 等 13 个基础设施类）完整速查表
 - **[历史演进设计归档 (`docs/README.md`)](./docs/README.md)**：Phase A ～ Phase V 路线图与多国语架构设计记录
