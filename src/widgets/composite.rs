@@ -1892,8 +1892,7 @@ impl Transfer {
             let geom = compute_transfer_geom(wx, wy, ww, wh, searchable);
 
             let hit_zone = |mx: i32, my: i32, st: &TransferState| -> TransferHoverZone {
-                for bi in 0..4 {
-                    let (bx, by, bw, bh) = geom.shuttle_btns[bi];
+                for (bi, &(bx, by, bw, bh)) in geom.shuttle_btns.iter().enumerate() {
                     if mx >= bx && mx < bx + bw && my >= by && my < by + bh {
                         return TransferHoverZone::ShuttleBtn(bi);
                     }

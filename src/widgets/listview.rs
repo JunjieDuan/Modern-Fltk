@@ -236,10 +236,7 @@ impl ListView {
                     }
                 }
             }
-            if ev == fltk::enums::Event::Push {
-                return true;
-            }
-            false
+            ev == fltk::enums::Event::Push
         });
 
         let mut table_for_theme = table.clone();

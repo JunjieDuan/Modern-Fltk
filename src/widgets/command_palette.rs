@@ -648,8 +648,13 @@ impl CommandPalette {
                 let mut cur_y = list_top;
                 let mut prev_grp: Option<&str> = None;
                 let end_row = (st.scroll_row + st.max_visible.max(1)).min(st.filtered.len());
-                for row_idx in st.scroll_row..end_row {
-                    let f = &st.filtered[row_idx];
+                for (row_idx, f) in st
+                    .filtered
+                    .iter()
+                    .enumerate()
+                    .take(end_row)
+                    .skip(st.scroll_row)
+                {
                     if show_groups
                         && !f.group.trim().is_empty()
                         && prev_grp != Some(f.group.trim())
