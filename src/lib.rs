@@ -42,7 +42,7 @@ use crate::widgets::drawer::Drawer;
 use crate::widgets::extras::{Avatar, EmptyState, Kbd};
 use crate::widgets::filepicker::{FilePicker, FolderPicker};
 use crate::widgets::flex::Flex;
-use crate::widgets::form::FormField;
+use crate::widgets::form::{Form, FormField};
 use crate::widgets::gauge::{DonutChart, Gauge};
 use crate::widgets::grid::Grid;
 use crate::widgets::hotkey::GlobalHotkey;
@@ -846,6 +846,7 @@ fn _core(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<Steps>()?;
     m.add_class::<Timeline>()?;
     m.add_class::<Transfer>()?;
+    m.add_class::<Form>()?;
     m.add_class::<FormField>()?;
     m.add_class::<TimePicker>()?;
     m.add_class::<RangeSlider>()?;

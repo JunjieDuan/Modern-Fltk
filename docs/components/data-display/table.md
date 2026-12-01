@@ -92,6 +92,7 @@ Table(columns: Sequence[str], rows: Sequence[Sequence[str]] | None = None, sorta
 | `.append_row` | `.append_row(row: Sequence[str])` | `Table` | 在表格末尾追加一行数据 |
 | `.clear` | `.clear()` | `Table` | 清空全部子元素、列表项、标签或通知 |
 | `.select_row` | `.select_row(row: int)` | `Table` | 编程式选中指定 0 基行号（传入 `None` 取消选中） |
+| `.copy_selection` | `.copy_selection(include_headers: bool = False)` | `str` | 将选中行导出为制表符分隔文本（TSV）写入系统剪贴板并返回字符串；聚焦时按 `Ctrl+C` 自动复制 |
 | `.sort_by` | `.sort_by(column: int, ascending: bool = True)` | `Table` | 按指定列执行升序或降序排序 |
 | `.column_weights` | `.column_weights(weights: Sequence[float])` | `Table` | 设置各列不等宽分配权重 |
 | `.set_column_width` | `.set_column_width(col: int, width: int)` | `Table` | 显式设置指定列的像素宽度并记入列宽记忆 |

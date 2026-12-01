@@ -325,64 +325,105 @@ impl Input {
 
             let st_handle = Rc::clone(&state_for_cb);
             let inp_handle = input_for_cb.clone();
+            let handle_line_key = move |w_inp: &mut dyn InputExt, grp_ref: &fltk::group::Group, ev: FltkEvent| -> bool {
+                match ev {
+                    FltkEvent::Focus | FltkEvent::Unfocus => {
+                        request_widget_redraw(&grp_ref.as_base_widget());
+                        false
+                    }
+                    FltkEvent::KeyDown => {
+                        let key = runtime::ev_key();
+                        if key == Key::Enter || key == Key::KPEnter {
+                            let val = inp_handle.value();
+                            let extracted = Python::with_gil(|py| {
+                                let st = st_handle.borrow();
+                                st.on_submit
+                                    .as_ref()
+                                    .map(|cb| (cb.clone_ref(py), st.widget_id.clone()))
+                            });
+                            if let Some((cb, wid)) = extracted {
+                                let event_obj =
+                                    Event::new(wid, "submit", None, None).with_text(val);
+                                runtime::dispatch_event(&cb, event_obj);
+                                return true;
+                            }
+                            return runtime::is_simulating_event();
+                        }
+                        if !runtime::is_simulating_event() {
+                            return false;
+                        }
+                        // Safe synthetic key handling for headless `Window.simulate_key(...)`
+                        // (prevents C++ `Fl_Input_::handle_key()` from reading NULL `Fl::e_text`).
+                        if w_inp.readonly() {
+                            return true;
+                        }
+                        let mods = runtime::ev_state();
+                        let ctrl = (mods.bits()
+                            & (fltk::enums::Shortcut::Ctrl.bits()
+                                | fltk::enums::Shortcut::Command.bits()))
+                            != 0;
+                        let shift = (mods.bits() & fltk::enums::Shortcut::Shift.bits()) != 0;
+                        let mut cur = w_inp.value();
+                        if ctrl {
+                            let kb = key.bits();
+                            if kb == i32::from(b'c') || kb == i32::from(b'C') {
+                                let _ = runtime::clipboard_set_text(&cur);
+                            } else if kb == i32::from(b'a') || kb == i32::from(b'A') {
+                                let _ = w_inp.set_position(cur.len() as i32);
+                                let _ = w_inp.set_mark(0);
+                            }
+                            return true;
+                        }
+                        let mut changed = false;
+                        if key == Key::BackSpace {
+                            if cur.pop().is_some() {
+                                w_inp.set_value(&cur);
+                                let _ = w_inp.set_position(cur.len() as i32);
+                                changed = true;
+                            }
+                        } else {
+                            let raw_bits = key.bits();
+                            if (0x20..=0x7E).contains(&raw_bits) {
+                                let mut ch = char::from(raw_bits as u8);
+                                if shift && ch.is_ascii_lowercase() {
+                                    ch = ch.to_ascii_uppercase();
+                                }
+                                cur.push(ch);
+                                w_inp.set_value(&cur);
+                                let _ = w_inp.set_position(cur.len() as i32);
+                                changed = true;
+                            }
+                        }
+                        if changed {
+                            request_widget_redraw(&grp_ref.as_base_widget());
+                            let extracted = Python::with_gil(|py| {
+                                let st = st_handle.borrow();
+                                st.on_change
+                                    .as_ref()
+                                    .map(|cb| (cb.clone_ref(py), st.widget_id.clone()))
+                            });
+                            if let Some((cb, wid)) = extracted {
+                                let ev_obj = Event::new(wid, "change", None, None).with_text(cur);
+                                runtime::dispatch_event(&cb, ev_obj);
+                            }
+                        }
+                        true
+                    }
+                    _ => false,
+                }
+            };
             match native {
                 NativeLineInput::Normal(inp) => {
+                    inp.super_handle_first(false);
                     let grp_clone = outer_for_cb.clone();
-                    inp.handle(move |_w, ev| match ev {
-                        FltkEvent::Focus | FltkEvent::Unfocus => {
-                            request_widget_redraw(&grp_clone.as_base_widget());
-                            false
-                        }
-                        FltkEvent::KeyDown
-                            if fltk::app::event_key() == Key::Enter
-                                || fltk::app::event_key() == Key::KPEnter =>
-                        {
-                            let val = inp_handle.value();
-                            let extracted = Python::with_gil(|py| {
-                                let st = st_handle.borrow();
-                                st.on_submit
-                                    .as_ref()
-                                    .map(|cb| (cb.clone_ref(py), st.widget_id.clone()))
-                            });
-                            if let Some((cb, wid)) = extracted {
-                                let event_obj =
-                                    Event::new(wid, "submit", None, None).with_text(val);
-                                runtime::dispatch_event(&cb, event_obj);
-                                return true;
-                            }
-                            false
-                        }
-                        _ => false,
-                    });
+                    let h_fn = handle_line_key;
+                    inp.handle(move |w, ev| h_fn(w, &grp_clone, ev));
                 }
                 NativeLineInput::Secret(inp) => {
+                    inp.super_handle_first(false);
                     let grp_secret = outer_for_cb.clone();
-                    inp.handle(move |_w, ev| match ev {
-                        FltkEvent::Focus | FltkEvent::Unfocus => {
-                            request_widget_redraw(&grp_secret.as_base_widget());
-                            false
-                        }
-                        FltkEvent::KeyDown
-                            if fltk::app::event_key() == Key::Enter
-                                || fltk::app::event_key() == Key::KPEnter =>
-                        {
-                            let val = inp_handle.value();
-                            let extracted = Python::with_gil(|py| {
-                                let st = st_handle.borrow();
-                                st.on_submit
-                                    .as_ref()
-                                    .map(|cb| (cb.clone_ref(py), st.widget_id.clone()))
-                            });
-                            if let Some((cb, wid)) = extracted {
-                                let event_obj =
-                                    Event::new(wid, "submit", None, None).with_text(val);
-                                runtime::dispatch_event(&cb, event_obj);
-                                return true;
-                            }
-                            false
-                        }
-                        _ => false,
-                    });
+                    let h_fn = handle_line_key;
+                    inp.handle(move |w, ev| h_fn(w, &grp_secret, ev));
                 }
             }
         };

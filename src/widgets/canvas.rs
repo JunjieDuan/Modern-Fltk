@@ -90,15 +90,27 @@ impl DrawContext {
             None => runtime::current_theme_unchecked().foreground,
         };
         let lw = width.clamp(1, 32);
-        draw::set_draw_color(col.to_fltk());
-        draw::set_line_style(draw::LineStyle::Solid | draw::LineStyle::CapRound, lw);
-        draw::draw_line(
-            self.origin_x + x1,
-            self.origin_y + y1,
-            self.origin_x + x2,
-            self.origin_y + y2,
-        );
-        draw::set_line_style(draw::LineStyle::Solid, 0);
+        let ax1 = self.origin_x + x1;
+        let ay1 = self.origin_y + y1;
+        let ax2 = self.origin_x + x2;
+        let ay2 = self.origin_y + y2;
+        if x1 == x2 || y1 == y2 {
+            draw::set_draw_color(col.to_fltk());
+            draw::set_line_style(draw::LineStyle::Solid | draw::LineStyle::CapRound, lw);
+            draw::draw_line(ax1, ay1, ax2, ay2);
+            draw::set_line_style(draw::LineStyle::Solid, 0);
+        } else {
+            let bg = primitives::current_ambient_surface();
+            primitives::draw_aa_segment(
+                f64::from(ax1),
+                f64::from(ay1),
+                f64::from(ax2),
+                f64::from(ay2),
+                f64::from(lw),
+                col,
+                bg,
+            );
+        }
         Ok(())
     }
 
@@ -119,30 +131,12 @@ impl DrawContext {
             None => runtime::current_theme_unchecked().primary,
         };
         let lw = width.clamp(1, 32);
-        draw::set_draw_color(col.to_fltk());
-        draw::set_line_style(
-            draw::LineStyle::Solid | draw::LineStyle::CapRound | draw::LineStyle::JoinRound,
-            lw,
-        );
-        for pair in points.windows(2) {
-            draw::draw_line(
-                self.origin_x + pair[0].0,
-                self.origin_y + pair[0].1,
-                self.origin_x + pair[1].0,
-                self.origin_y + pair[1].1,
-            );
-        }
-        if closed && points.len() >= 3 {
-            if let (Some(first), Some(last)) = (points.first(), points.last()) {
-                draw::draw_line(
-                    self.origin_x + last.0,
-                    self.origin_y + last.1,
-                    self.origin_x + first.0,
-                    self.origin_y + first.1,
-                );
-            }
-        }
-        draw::set_line_style(draw::LineStyle::Solid, 0);
+        let bg = primitives::current_ambient_surface();
+        let abs_pts: Vec<(f64, f64)> = points
+            .iter()
+            .map(|&(px, py)| (f64::from(self.origin_x + px), f64::from(self.origin_y + py)))
+            .collect();
+        primitives::draw_aa_polyline_direct(&abs_pts, f64::from(lw), col, bg, closed);
         Ok(())
     }
 
@@ -234,10 +228,17 @@ impl DrawContext {
                 primitives::draw_circle_disc(bx, by, d, fc, None);
             }
             (None, Some(bc)) => {
-                draw::set_draw_color(bc.to_fltk());
-                draw::set_line_style(draw::LineStyle::Solid, border_width.clamp(1, 32));
-                draw::draw_arc(bx, by, d, d, 0.0, 360.0);
-                draw::set_line_style(draw::LineStyle::Solid, 0);
+                let bw = border_width.clamp(1, 32);
+                let bg = primitives::current_ambient_surface();
+                let mid_r = (f64::from(radius) - f64::from(bw) * 0.5).max(1.0);
+                primitives::draw_aa_arc_layers(
+                    f64::from(self.origin_x + cx),
+                    f64::from(self.origin_y + cy),
+                    mid_r,
+                    f64::from(bw),
+                    bg,
+                    &[(0.0, 360.0, bc)],
+                );
             }
             (None, None) => {}
         }
@@ -265,17 +266,31 @@ impl DrawContext {
             Some(c) => resolve_py_color(c)?,
             None => runtime::current_theme_unchecked().primary,
         };
-        draw::set_draw_color(col.to_fltk());
-        draw::set_line_style(draw::LineStyle::Solid | draw::LineStyle::CapRound, width.clamp(1, 32));
-        draw::draw_arc(
-            self.origin_x + x,
-            self.origin_y + y,
-            w,
-            h,
-            start_deg,
-            end_deg,
-        );
-        draw::set_line_style(draw::LineStyle::Solid, 0);
+        let lw = width.clamp(1, 32);
+        if (w - h).abs() <= 1 {
+            let bg = primitives::current_ambient_surface();
+            let r = f64::from(w) * 0.5;
+            primitives::draw_aa_arc_layers(
+                f64::from(self.origin_x + x) + r,
+                f64::from(self.origin_y + y) + r,
+                (r - f64::from(lw) * 0.5).max(1.0),
+                f64::from(lw),
+                bg,
+                &[(start_deg, end_deg - start_deg, col)],
+            );
+        } else {
+            draw::set_draw_color(col.to_fltk());
+            draw::set_line_style(draw::LineStyle::Solid | draw::LineStyle::CapRound, lw);
+            draw::draw_arc(
+                self.origin_x + x,
+                self.origin_y + y,
+                w,
+                h,
+                start_deg,
+                end_deg,
+            );
+            draw::set_line_style(draw::LineStyle::Solid, 0);
+        }
         Ok(())
     }
 
@@ -299,14 +314,16 @@ impl DrawContext {
             Some(c) => resolve_py_color(c)?,
             None => runtime::current_theme_unchecked().primary,
         };
-        draw::set_draw_color(col.to_fltk());
-        draw::draw_pie(
+        let bg = primitives::current_ambient_surface();
+        primitives::draw_aa_pie_sector_direct(
             self.origin_x + x,
             self.origin_y + y,
             w,
             h,
             start_deg,
             end_deg,
+            col,
+            bg,
         );
         Ok(())
     }

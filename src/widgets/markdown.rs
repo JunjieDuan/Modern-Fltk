@@ -444,11 +444,13 @@ fn measure_or_draw_markdown(
                             Align::Left | Align::Inside,
                         );
                     } else {
-                        draw::draw_circle_fill(
+                        primitives::set_ambient_surface(palette.card);
+                        primitives::draw_circle_disc(
                             base_x + 5,
                             cy + (line_h - 5) / 2,
                             5,
-                            palette.primary.to_fltk(),
+                            palette.primary,
+                            None,
                         );
                     }
                 }

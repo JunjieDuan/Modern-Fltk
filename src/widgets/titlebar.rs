@@ -95,19 +95,16 @@ pub fn draw_window_controls(
 
     // 3. Close button (danger red fill on hover)
     let cls_x = cluster_x + CTRL_BTN_W * 2;
-    let cls_fg = if hover == WinCtrlHover::Close {
+    let (cls_fg, cls_bg) = if hover == WinCtrlHover::Close {
         draw::draw_rect_fill(cls_x, cluster_y, CTRL_BTN_W, cluster_h - 1, pal.danger.to_fltk());
-        RgbColor::new(250, 250, 250)
+        (RgbColor::new(250, 250, 250), pal.danger)
     } else {
-        pal.foreground
+        (pal.foreground, pal.card)
     };
-    let ccx = cls_x + CTRL_BTN_W / 2;
-    let ccy = cluster_y + cluster_h / 2;
-    draw::set_draw_color(cls_fg.to_fltk());
-    draw::set_line_style(draw::LineStyle::Solid | draw::LineStyle::CapRound, 1);
-    draw::draw_line(ccx - 5, ccy - 5, ccx + 5, ccy + 5);
-    draw::draw_line(ccx + 5, ccy - 5, ccx - 5, ccy + 5);
-    draw::set_line_style(draw::LineStyle::Solid, 0);
+    let ccx = f64::from(cls_x + CTRL_BTN_W / 2);
+    let ccy = f64::from(cluster_y + cluster_h / 2);
+    primitives::draw_aa_segment(ccx - 4.8, ccy - 4.8, ccx + 4.8, ccy + 4.8, 1.4, cls_fg, cls_bg);
+    primitives::draw_aa_segment(ccx + 4.8, ccy - 4.8, ccx - 4.8, ccy + 4.8, 1.4, cls_fg, cls_bg);
 }
 
 /// Creates the right-aligned `132px` Minimize/Maximize/Close control widget bound to `WindowNode`.

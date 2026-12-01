@@ -87,7 +87,7 @@ nav:
       - 多国语国际化 (i18n): guide/i18n.md
       - 桌面集成、测试与打包: guide/packaging.md
   - 组件库:
-      - 组件总览 (75): components/index.md
+      - 组件总览 (76): components/index.md
       - 通用 (General):
           - Button 按钮: components/general/button.md
           - Icon 图标: components/general/icon.md
@@ -117,6 +117,7 @@ nav:
           - Steps 步骤条: components/navigation/steps.md
           - CommandPalette 命令面板: components/navigation/command-palette.md
       - 数据录入 (Data Entry):
+          - Form 表单聚合控制器: components/data-entry/form.md
           - FormField 表单项与校验: components/data-entry/form-field.md
           - Input 单行输入框: components/data-entry/input.md
           - Textarea 多行文本域: components/data-entry/textarea.md

@@ -696,3 +696,406 @@ impl FormField {
         Ok(self.node.borrow().widget_id.clone())
     }
 }
+
+struct FormBindingEntry {
+    key: String,
+    widget: Py<PyAny>,
+    field: Option<Py<FormField>>,
+    initial_value: Py<PyAny>,
+    required: bool,
+    required_message: Option<String>,
+    validator: Option<Py<PyAny>>,
+}
+
+struct FormInner {
+    entries: Vec<FormBindingEntry>,
+    errors: Vec<(String, String)>,
+    on_submit: Option<Py<PyAny>>,
+}
+
+fn read_bound_widget_value<'py>(py: Python<'py>, widget: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyAny>> {
+    if widget.hasattr("checked")? {
+        return widget.getattr("checked");
+    }
+    if widget.hasattr("tags")? {
+        return widget.getattr("tags");
+    }
+    if widget.hasattr("value")? {
+        return widget.getattr("value");
+    }
+    let _ = py;
+    Err(MfltkError::General(
+        "Bound widget in Form must expose '.value', '.checked', or '.tags'.".to_string(),
+    )
+    .into())
+}
+
+fn write_bound_widget_value<'py>(
+    widget: &Bound<'py, PyAny>,
+    val: &Bound<'py, PyAny>,
+) -> PyResult<()> {
+    if widget.hasattr("set_checked")? {
+        widget.call_method1("set_checked", (val,))?;
+        return Ok(());
+    }
+    if widget.hasattr("set_tags")? {
+        widget.call_method1("set_tags", (val,))?;
+        return Ok(());
+    }
+    let type_name = widget.get_type().name()?.to_string();
+    if type_name == "RangeSlider" {
+        let seq = val.downcast::<pyo3::types::PySequence>().map_err(|_| {
+            MfltkError::General("RangeSlider value in Form.set_values must be a (low, high) sequence.".to_string())
+        })?;
+        if seq.len()? != 2 {
+            return Err(MfltkError::General(
+                "RangeSlider value in Form.set_values must have exactly 2 elements.".to_string(),
+            )
+            .into());
+        }
+        widget.call_method1("set_value", (seq.get_item(0)?, seq.get_item(1)?))?;
+        return Ok(());
+    }
+    if widget.hasattr("set_value")? {
+        widget.call_method1("set_value", (val,))?;
+        return Ok(());
+    }
+    Err(MfltkError::General(format!(
+        "Widget of type '{type_name}' does not support Form.set_values / reset."
+    ))
+    .into())
+}
+
+fn is_value_empty_for_required(widget: &Bound<'_, PyAny>, val: &Bound<'_, PyAny>) -> PyResult<bool> {
+    if val.is_none() {
+        return Ok(true);
+    }
+    if widget.hasattr("checked")? {
+        if let Ok(flag) = val.extract::<bool>() {
+            return Ok(!flag);
+        }
+    }
+    if let Ok(s) = val.extract::<String>() {
+        return Ok(s.trim().is_empty());
+    }
+    if let Ok(seq) = val.downcast::<pyo3::types::PySequence>() {
+        return Ok(seq.len()? == 0);
+    }
+    Ok(false)
+}
+
+fn apply_entry_error_visual(
+    py: Python<'_>,
+    entry: &FormBindingEntry,
+    err_msg: Option<&str>,
+) -> PyResult<()> {
+    if let Some(ref ff_py) = entry.field {
+        let ff = ff_py.bind(py);
+        match err_msg {
+            Some(msg) => {
+                ff.call_method1("set_error", (msg,))?;
+            }
+            None => {
+                ff.call_method0("clear_error")?;
+            }
+        }
+    } else {
+        let w = entry.widget.bind(py);
+        if w.hasattr("invalid")? {
+            w.call_method1("invalid", (err_msg.is_some(),))?;
+        }
+    }
+    Ok(())
+}
+
+/// Aggregate multi-field Form controller coordinating batch dictionary extraction (`values`),
+/// batch population (`set_values`), initial-snapshot `reset()`, and declarative validation rules
+/// automatically synced with `FormField` error banners and widget `.invalid()` borders.
+#[pyclass(module = "modernfltk", unsendable)]
+pub struct Form {
+    inner: Rc<RefCell<FormInner>>,
+}
+
+#[pymethods]
+impl Form {
+    #[new]
+    pub fn new() -> PyResult<Self> {
+        runtime::ensure_gui_thread()?;
+        Ok(Self {
+            inner: Rc::new(RefCell::new(FormInner {
+                entries: Vec::new(),
+                errors: Vec::new(),
+                on_submit: None,
+            })),
+        })
+    }
+
+    #[pyo3(signature = (key, widget, field=None, required=false, required_message=None, validator=None))]
+    #[allow(clippy::too_many_arguments)]
+    pub fn bind<'py>(
+        slf: Bound<'py, Self>,
+        py: Python<'py>,
+        key: &str,
+        widget: &Bound<'py, PyAny>,
+        field: Option<Bound<'py, FormField>>,
+        required: bool,
+        required_message: Option<String>,
+        validator: Option<Bound<'py, PyAny>>,
+    ) -> PyResult<Bound<'py, Self>> {
+        runtime::ensure_gui_thread()?;
+        let trimmed = key.trim();
+        if trimmed.is_empty() {
+            return Err(MfltkError::General("Form.bind key cannot be empty.".to_string()).into());
+        }
+        if let Some(ref v_fn) = validator {
+            if !v_fn.is_callable() {
+                return Err(MfltkError::Callback(format!(
+                    "Form.bind validator for '{trimmed}' must be callable."
+                ))
+                .into());
+            }
+        }
+        let init_val = read_bound_widget_value(py, widget)?.unbind();
+        let new_entry = FormBindingEntry {
+            key: trimmed.to_string(),
+            widget: widget.clone().unbind(),
+            field: field.map(Bound::unbind),
+            initial_value: init_val,
+            required,
+            required_message,
+            validator: validator.map(Bound::unbind),
+        };
+        {
+            let this = slf.borrow();
+            let mut st = this.inner.borrow_mut();
+            if let Some(existing) = st.entries.iter_mut().find(|e| e.key == trimmed) {
+                *existing = new_entry;
+            } else {
+                st.entries.push(new_entry);
+            }
+        }
+        Ok(slf)
+    }
+
+    pub fn unbind<'py>(slf: Bound<'py, Self>, key: &str) -> PyResult<Bound<'py, Self>> {
+        runtime::ensure_gui_thread()?;
+        let trimmed = key.trim();
+        {
+            let this = slf.borrow();
+            let mut st = this.inner.borrow_mut();
+            st.entries.retain(|e| e.key != trimmed);
+            st.errors.retain(|(k, _)| k != trimmed);
+        }
+        Ok(slf)
+    }
+
+    pub fn get_values<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, pyo3::types::PyDict>> {
+        runtime::ensure_gui_thread()?;
+        let dict = pyo3::types::PyDict::new(py);
+        let st = self.inner.borrow();
+        for entry in &st.entries {
+            let val = read_bound_widget_value(py, entry.widget.bind(py))?;
+            dict.set_item(&entry.key, val)?;
+        }
+        Ok(dict)
+    }
+
+    #[getter(values)]
+    pub fn prop_values<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, pyo3::types::PyDict>> {
+        self.get_values(py)
+    }
+
+    #[pyo3(signature = (key, default=None))]
+    pub fn get<'py>(
+        &self,
+        py: Python<'py>,
+        key: &str,
+        default: Option<Bound<'py, PyAny>>,
+    ) -> PyResult<Bound<'py, PyAny>> {
+        runtime::ensure_gui_thread()?;
+        let trimmed = key.trim();
+        let st = self.inner.borrow();
+        if let Some(entry) = st.entries.iter().find(|e| e.key == trimmed) {
+            return read_bound_widget_value(py, entry.widget.bind(py));
+        }
+        Ok(default.unwrap_or_else(|| py.None().into_bound(py)))
+    }
+
+    #[pyo3(signature = (values, clear_errors=true))]
+    pub fn set_values<'py>(
+        slf: Bound<'py, Self>,
+        py: Python<'py>,
+        values: &Bound<'py, PyAny>,
+        clear_errors: bool,
+    ) -> PyResult<Bound<'py, Self>> {
+        runtime::ensure_gui_thread()?;
+        let mapping = values.downcast::<pyo3::types::PyMapping>().map_err(|_| {
+            MfltkError::General("Form.set_values expects a dict or mapping.".to_string())
+        })?;
+        {
+            let this = slf.borrow();
+            let mut st = this.inner.borrow_mut();
+            for entry in &st.entries {
+                if let Ok(v) = mapping.get_item(&entry.key) {
+                    write_bound_widget_value(entry.widget.bind(py), &v)?;
+                    if clear_errors {
+                        apply_entry_error_visual(py, entry, None)?;
+                    }
+                }
+            }
+            if clear_errors {
+                st.errors.clear();
+            }
+        }
+        Ok(slf)
+    }
+
+    pub fn validate(&self, py: Python<'_>) -> PyResult<bool> {
+        runtime::ensure_gui_thread()?;
+        let mut next_errors: Vec<(String, String)> = Vec::new();
+        let entries_len = self.inner.borrow().entries.len();
+
+        for idx in 0..entries_len {
+            let (key, widget_py, field_py, required, req_msg, val_fn) = {
+                let st = self.inner.borrow();
+                let e = &st.entries[idx];
+                (
+                    e.key.clone(),
+                    e.widget.clone_ref(py),
+                    e.field.as_ref().map(|f| f.clone_ref(py)),
+                    e.required,
+                    e.required_message.clone(),
+                    e.validator.as_ref().map(|v| v.clone_ref(py)),
+                )
+            };
+
+            let w_bound = widget_py.bind(py);
+            let cur_val = read_bound_widget_value(py, w_bound)?;
+            let mut err_opt: Option<String> = None;
+
+            if required && is_value_empty_for_required(w_bound, &cur_val)? {
+                err_opt = Some(req_msg.unwrap_or_else(|| {
+                    crate::i18n::translate_key("@mfltk.form.required")
+                }));
+            } else if let Some(v_py) = val_fn {
+                let res = v_py.bind(py).call1((&cur_val,))?;
+                if !res.is_none() {
+                    if let Ok(flag) = res.extract::<bool>() {
+                        if !flag {
+                            err_opt = Some(crate::i18n::translate_key("@mfltk.form.invalid"));
+                        }
+                    } else if let Ok(msg) = res.extract::<String>() {
+                        if !msg.trim().is_empty() {
+                            err_opt = Some(msg);
+                        }
+                    }
+                }
+            }
+
+            let temp_entry = FormBindingEntry {
+                key: key.clone(),
+                widget: widget_py,
+                field: field_py,
+                initial_value: py.None(),
+                required,
+                required_message: None,
+                validator: None,
+            };
+            apply_entry_error_visual(py, &temp_entry, err_opt.as_deref())?;
+            if let Some(msg) = err_opt {
+                next_errors.push((key, msg));
+            }
+        }
+
+        let is_ok = next_errors.is_empty();
+        self.inner.borrow_mut().errors = next_errors;
+        Ok(is_ok)
+    }
+
+    pub fn clear_errors<'py>(slf: Bound<'py, Self>, py: Python<'py>) -> PyResult<Bound<'py, Self>> {
+        runtime::ensure_gui_thread()?;
+        {
+            let this = slf.borrow();
+            let mut st = this.inner.borrow_mut();
+            for entry in &st.entries {
+                apply_entry_error_visual(py, entry, None)?;
+            }
+            st.errors.clear();
+        }
+        Ok(slf)
+    }
+
+    pub fn reset<'py>(slf: Bound<'py, Self>, py: Python<'py>) -> PyResult<Bound<'py, Self>> {
+        runtime::ensure_gui_thread()?;
+        {
+            let this = slf.borrow();
+            let mut st = this.inner.borrow_mut();
+            for entry in &st.entries {
+                write_bound_widget_value(entry.widget.bind(py), entry.initial_value.bind(py))?;
+                apply_entry_error_visual(py, entry, None)?;
+            }
+            st.errors.clear();
+        }
+        Ok(slf)
+    }
+
+    pub fn on_submit<'py>(
+        slf: Bound<'py, Self>,
+        callback: Bound<'py, PyAny>,
+    ) -> PyResult<Bound<'py, Self>> {
+        runtime::ensure_gui_thread()?;
+        if !callback.is_callable() {
+            return Err(MfltkError::Callback(
+                "Form.on_submit argument must be callable.".to_string(),
+            )
+            .into());
+        }
+        slf.borrow().inner.borrow_mut().on_submit = Some(callback.unbind());
+        Ok(slf)
+    }
+
+    pub fn submit(&self, py: Python<'_>) -> PyResult<bool> {
+        if !self.validate(py)? {
+            return Ok(false);
+        }
+        let cb_opt = self
+            .inner
+            .borrow()
+            .on_submit
+            .as_ref()
+            .map(|cb| cb.clone_ref(py));
+        if let Some(cb) = cb_opt {
+            let vals = self.get_values(py)?;
+            cb.bind(py).call1((vals,))?;
+        }
+        Ok(true)
+    }
+
+    #[getter]
+    pub fn errors<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, pyo3::types::PyDict>> {
+        runtime::ensure_gui_thread()?;
+        let dict = pyo3::types::PyDict::new(py);
+        for (k, v) in &self.inner.borrow().errors {
+            dict.set_item(k, v)?;
+        }
+        Ok(dict)
+    }
+
+    #[getter]
+    pub fn is_valid(&self) -> PyResult<bool> {
+        runtime::ensure_gui_thread()?;
+        Ok(self.inner.borrow().errors.is_empty())
+    }
+
+    #[getter]
+    pub fn keys(&self) -> PyResult<Vec<String>> {
+        runtime::ensure_gui_thread()?;
+        Ok(self
+            .inner
+            .borrow()
+            .entries
+            .iter()
+            .map(|e| e.key.clone())
+            .collect())
+    }
+}

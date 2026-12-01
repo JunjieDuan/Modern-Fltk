@@ -265,6 +265,7 @@ impl LineChart {
                 pal.card,
                 Some(pal.border),
             );
+            primitives::set_ambient_surface(pal.card);
 
             let has_header = !title_s.is_empty() || (draw_leg && !series_v.is_empty());
             if !title_s.is_empty() {
@@ -380,36 +381,35 @@ impl LineChart {
                 let norm = ((v - lo) / y_span).clamp(0.0, 1.0);
                 py + ph - ((norm * f64::from(ph)).round() as i32)
             };
-
-            // 1. Subtle area fills first (so grid lines remain crisp over the shaded area)
-            draw::push_clip(px, py, pw, ph + 1);
-            if draw_area && max_pts >= 2 {
-                for (s_idx, s) in series_v.iter().enumerate() {
-                    if s.values.len() < 2 {
-                        continue;
-                    }
-                    let scol = s
-                        .color
-                        .map_or_else(|| series_palette_color(s_idx, &pal), |cs| cs.resolve(&pal));
-                    let fill_col = scol.blend(pal.card, if s_idx == 0 { 18 } else { 11 });
-                    draw::set_draw_color(fill_col.to_fltk());
-                    draw::begin_complex_polygon();
-                    draw::vertex(f64::from(x_for_idx(0)), f64::from(py + ph));
-                    for (i, &val) in s.values.iter().enumerate() {
-                        draw::vertex(f64::from(x_for_idx(i)), f64::from(y_for_val(val)));
-                    }
-                    draw::vertex(f64::from(x_for_idx(s.values.len() - 1)), f64::from(py + ph));
-                    draw::end_complex_polygon();
+            let yf_local = |v: f64| -> f64 {
+                let norm = ((v - lo) / y_span).clamp(0.0, 1.0);
+                4.0 + f64::from(ph) * (1.0 - norm)
+            };
+            let xf_local = |i: usize| -> f64 {
+                if max_pts <= 1 {
+                    4.0 + f64::from(pw) * 0.5
+                } else {
+                    4.0 + (i as f64 * f64::from(pw)) / ((max_pts - 1) as f64)
                 }
-            }
-            draw::pop_clip();
+            };
 
-            // 2. Horizontal Y grid lines & monospace tick labels
+            primitives::set_ambient_surface(pal.card);
+            // Offscreen anti-aliased plot raster (padded by 4px so endpoint discs never clip!)
+            let r_pad = 4;
+            let mut raster = primitives::AaRaster::new(
+                px - r_pad,
+                py - r_pad,
+                pw + r_pad * 2,
+                ph + r_pad * 2,
+                pal.card,
+            );
+
+            // 1. Horizontal Y grid lines & monospace tick labels
             let grid_col = pal.border.blend(pal.card, 70);
             for step in 0..=4 {
                 let frac = f64::from(step) / 4.0;
                 let gy = py + ph - ((frac * f64::from(ph)).round() as i32);
-                draw::draw_rect_fill(px, gy, pw, 1, grid_col.to_fltk());
+                raster.draw_hline(r_pad, r_pad + pw - 1, gy - (py - r_pad), grid_col, 1.0);
 
                 let tick_val = lo + frac * y_span;
                 let tick_txt = format_compact_val(tick_val);
@@ -424,6 +424,26 @@ impl LineChart {
                     pal.muted_foreground,
                     Align::Right | Align::Inside,
                 );
+            }
+
+            // 2. Smooth translucent vertical-gradient area fills (composited over grid lines!)
+            if draw_area && max_pts >= 2 {
+                for (s_idx, s) in series_v.iter().enumerate() {
+                    if s.values.len() < 2 {
+                        continue;
+                    }
+                    let scol = s
+                        .color
+                        .map_or_else(|| series_palette_color(s_idx, &pal), |cs| cs.resolve(&pal));
+                    let pts: Vec<(f64, f64)> = s
+                        .values
+                        .iter()
+                        .enumerate()
+                        .map(|(i, &val)| (xf_local(i), yf_local(val)))
+                        .collect();
+                    let top_a = if s_idx == 0 { 0.24 } else { 0.16 };
+                    raster.draw_gradient_area(&pts, f64::from(r_pad + ph), scol, top_a, 0.02);
+                }
             }
 
             // 3. Decimated non-overlapping X-axis labels
@@ -465,7 +485,7 @@ impl LineChart {
                 }
             }
 
-            // 4. Series polylines & data-point discs
+            // 4. Continuous SDF anti-aliased series polylines & data-point discs
             for (s_idx, s) in series_v.iter().enumerate() {
                 if s.values.is_empty() {
                     continue;
@@ -473,47 +493,38 @@ impl LineChart {
                 let scol = s
                     .color
                     .map_or_else(|| series_palette_color(s_idx, &pal), |cs| cs.resolve(&pal));
-                if s.values.len() >= 2 {
-                    draw::set_draw_color(scol.to_fltk());
-                    draw::set_line_style(
-                        draw::LineStyle::Solid
-                            | draw::LineStyle::CapRound
-                            | draw::LineStyle::JoinRound,
-                        2,
-                    );
-                    for i in 0..(s.values.len() - 1) {
-                        draw::draw_line(
-                            x_for_idx(i),
-                            y_for_val(s.values[i]),
-                            x_for_idx(i + 1),
-                            y_for_val(s.values[i + 1]),
-                        );
-                    }
-                    draw::set_line_style(draw::LineStyle::Solid, 0);
+                let pts: Vec<(f64, f64)> = s
+                    .values
+                    .iter()
+                    .enumerate()
+                    .map(|(i, &val)| (xf_local(i), yf_local(val)))
+                    .collect();
+
+                if pts.len() >= 2 {
+                    raster.draw_polyline_aa(&pts, 2.1, scol, false);
                 }
 
-                if draw_pts && s.values.len() <= 36 {
-                    for (i, &val) in s.values.iter().enumerate() {
-                        let cx = x_for_idx(i);
-                        let cy = y_for_val(val);
-                        primitives::draw_circle_disc(
-                            cx - 3,
-                            cy - 3,
-                            6,
-                            scol,
-                            Some((pal.card, 1)),
-                        );
+                if draw_pts && pts.len() <= 36 {
+                    for &(lx, ly) in &pts {
+                        raster.draw_disc_aa(lx, ly, 3.2, scol, Some((pal.card, 1.2)));
                     }
                 }
             }
 
-            // 5. Hover vertical crosshair + multi-series floating tooltip card
+            // 5. Hover vertical dashed crosshair + highlighted data-point rings
+            let mut hover_tooltip: Option<(i32, Vec<(RgbColor, String)>)> = None;
             if let Some(h_idx) = hov_idx.filter(|&idx| idx < max_pts) {
                 let hx = x_for_idx(h_idx);
-                draw::set_draw_color(pal.muted_foreground.to_fltk());
-                draw::set_line_style(draw::LineStyle::Dash, 1);
-                draw::draw_line(hx, py, hx, py + ph);
-                draw::set_line_style(draw::LineStyle::Solid, 0);
+                let lhx = hx - (px - r_pad);
+                raster.draw_vline_dashed(
+                    lhx,
+                    r_pad,
+                    r_pad + ph,
+                    4,
+                    3,
+                    pal.muted_foreground,
+                    0.75,
+                );
 
                 let mut tip_rows: Vec<(RgbColor, String)> = Vec::new();
                 for (s_idx, s) in series_v.iter().enumerate() {
@@ -522,19 +533,26 @@ impl LineChart {
                             || series_palette_color(s_idx, &pal),
                             |cs| cs.resolve(&pal),
                         );
-                        let cy = y_for_val(val);
-                        primitives::draw_circle_disc(
-                            hx - 5,
-                            cy - 5,
-                            10,
+                        raster.draw_disc_aa(
+                            xf_local(h_idx),
+                            yf_local(val),
+                            5.0,
                             scol,
-                            Some((pal.card, 2)),
+                            Some((pal.card, 2.0)),
                         );
                         tip_rows.push((scol, format!("{}: {}", s.name, format_compact_val(val))));
                     }
                 }
-
                 if !tip_rows.is_empty() {
+                    hover_tooltip = Some((hx, tip_rows));
+                }
+            }
+
+            raster.blit();
+
+            if let Some((hx, tip_rows)) = hover_tooltip {
+                if let Some(h_idx) = hov_idx {
+                    let _ = y_for_val;
                     let hdr_txt = labels_v
                         .get(h_idx)
                         .cloned()
@@ -1062,6 +1080,7 @@ impl BarChart {
                 pal.card,
                 Some(pal.border),
             );
+            primitives::set_ambient_surface(pal.card);
 
             let has_title = !title_s.is_empty();
             if has_title {

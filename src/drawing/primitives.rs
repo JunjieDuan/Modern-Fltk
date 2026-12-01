@@ -14,6 +14,11 @@ pub fn set_ambient_surface(surface: RgbColor) {
     CURRENT_SURFACE_BG.with(|c| c.set(Some(surface)));
 }
 
+/// Returns the currently active ambient surface color for anti-aliased edge blending.
+pub fn current_ambient_surface() -> RgbColor {
+    ambient_surface_or_theme()
+}
+
 fn ambient_surface_or_theme() -> RgbColor {
     CURRENT_SURFACE_BG.with(|c| {
         c.get()
@@ -795,4 +800,662 @@ pub fn draw_plus_minus(cx: i32, cy: i32, half_len: i32, is_plus: bool, color: Rg
         draw::draw_line(cx, cy - half_len, cx, cy + half_len);
     }
     draw::set_line_style(draw::LineStyle::Solid, 0);
+}
+
+#[inline]
+fn dist_point_to_segment(px: f64, py: f64, x0: f64, y0: f64, x1: f64, y1: f64) -> f64 {
+    let vx = x1 - x0;
+    let vy = y1 - y0;
+    let len_sq = vx * vx + vy * vy;
+    if len_sq <= 1e-8 {
+        ((px - x0).powi(2) + (py - y0).powi(2)).sqrt()
+    } else {
+        let t = (((px - x0) * vx + (py - y0) * vy) / len_sq).clamp(0.0, 1.0);
+        let qx = x0 + t * vx;
+        let qy = y0 + t * vy;
+        ((px - qx).powi(2) + (py - qy).powi(2)).sqrt()
+    }
+}
+
+/// Offscreen RGB8 compositor for silky-smooth anti-aliased charts, sparklines, and multi-layer graphics.
+/// Blits in a single `fltk::draw::draw_image` call with zero GDI staircase jaggies or joint artifacts.
+pub struct AaRaster {
+    pub x: i32,
+    pub y: i32,
+    pub w: i32,
+    pub h: i32,
+    pub buf: Vec<u8>,
+}
+
+impl AaRaster {
+    pub fn new(x: i32, y: i32, w: i32, h: i32, bg: RgbColor) -> Self {
+        let cap = (w.max(0) as usize) * (h.max(0) as usize) * 3;
+        let mut buf = vec![0u8; cap];
+        for chunk in buf.chunks_exact_mut(3) {
+            chunk[0] = bg.r;
+            chunk[1] = bg.g;
+            chunk[2] = bg.b;
+        }
+        Self {
+            x,
+            y,
+            w: w.max(0),
+            h: h.max(0),
+            buf,
+        }
+    }
+
+    #[inline]
+    pub fn blend_px(&mut self, lx: i32, ly: i32, col: RgbColor, alpha: f64) {
+        if lx < 0 || lx >= self.w || ly < 0 || ly >= self.h {
+            return;
+        }
+        let a = alpha.clamp(0.0, 1.0);
+        if a <= 0.004 {
+            return;
+        }
+        let idx = ((ly as usize) * (self.w as usize) + (lx as usize)) * 3;
+        if a >= 0.996 {
+            self.buf[idx] = col.r;
+            self.buf[idx + 1] = col.g;
+            self.buf[idx + 2] = col.b;
+            return;
+        }
+        let inv = 1.0 - a;
+        self.buf[idx] = (f64::from(self.buf[idx]) * inv + f64::from(col.r) * a)
+            .round()
+            .clamp(0.0, 255.0) as u8;
+        self.buf[idx + 1] = (f64::from(self.buf[idx + 1]) * inv + f64::from(col.g) * a)
+            .round()
+            .clamp(0.0, 255.0) as u8;
+        self.buf[idx + 2] = (f64::from(self.buf[idx + 2]) * inv + f64::from(col.b) * a)
+            .round()
+            .clamp(0.0, 255.0) as u8;
+    }
+
+    pub fn draw_hline(&mut self, lx0: i32, lx1: i32, ly: i32, col: RgbColor, alpha: f64) {
+        if ly < 0 || ly >= self.h {
+            return;
+        }
+        let s = lx0.min(lx1).max(0);
+        let e = lx0.max(lx1).min(self.w - 1);
+        for lx in s..=e {
+            self.blend_px(lx, ly, col, alpha);
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn draw_vline_dashed(
+        &mut self,
+        lx: i32,
+        ly0: i32,
+        ly1: i32,
+        dash_on: i32,
+        dash_off: i32,
+        col: RgbColor,
+        alpha: f64,
+    ) {
+        if lx < 0 || lx >= self.w {
+            return;
+        }
+        let s = ly0.min(ly1).max(0);
+        let e = ly0.max(ly1).min(self.h - 1);
+        let period = (dash_on + dash_off).max(2);
+        for ly in s..=e {
+            if (ly - s) % period < dash_on {
+                self.blend_px(lx, ly, col, alpha);
+            }
+        }
+    }
+
+    /// Renders a smooth vertical-gradient translucent area under a piecewise-linear series `pts` (in local coordinates).
+    pub fn draw_gradient_area(
+        &mut self,
+        pts: &[(f64, f64)],
+        base_y: f64,
+        col: RgbColor,
+        top_alpha: f64,
+        bot_alpha: f64,
+    ) {
+        if pts.len() < 2 || self.w <= 0 || self.h <= 0 {
+            return;
+        }
+        let by_i = (base_y.round() as i32).clamp(0, self.h - 1);
+        let mut seg_idx = 0usize;
+
+        for lx in 0..self.w {
+            let xf = f64::from(lx) + 0.5;
+            if xf < pts[0].0 || xf > pts[pts.len() - 1].0 {
+                continue;
+            }
+            while seg_idx + 2 < pts.len() && xf > pts[seg_idx + 1].0 {
+                seg_idx += 1;
+            }
+            let (x0, y0) = pts[seg_idx];
+            let (x1, y1) = pts[seg_idx + 1];
+            let y_curve = if (x1 - x0).abs() <= 1e-6 {
+                y0.min(y1)
+            } else {
+                let t = ((xf - x0) / (x1 - x0)).clamp(0.0, 1.0);
+                y0 + t * (y1 - y0)
+            };
+            let top_i = y_curve.floor() as i32;
+            let span_h = (base_y - y_curve).max(1.0);
+            for ly in top_i.max(0)..=by_i {
+                let yf = f64::from(ly) + 0.5;
+                let edge_cov = (yf - y_curve + 0.5).clamp(0.0, 1.0);
+                if edge_cov <= 0.0 {
+                    continue;
+                }
+                let v_t = ((yf - y_curve) / span_h).clamp(0.0, 1.0);
+                let grad_a = top_alpha + (bot_alpha - top_alpha) * v_t;
+                self.blend_px(lx, ly, col, grad_a * edge_cov);
+            }
+        }
+    }
+
+    /// Renders a continuous, joint-free SDF anti-aliased polyline onto this raster (local coordinates).
+    pub fn draw_polyline_aa(
+        &mut self,
+        pts: &[(f64, f64)],
+        width: f64,
+        col: RgbColor,
+        closed: bool,
+    ) {
+        if pts.len() < 2 || self.w <= 0 || self.h <= 0 {
+            return;
+        }
+        let half_w = (width * 0.5).max(0.5);
+        let pad = half_w.ceil() as i32 + 2;
+
+        let mut min_x = f64::INFINITY;
+        let mut max_x = f64::NEG_INFINITY;
+        let mut min_y = f64::INFINITY;
+        let mut max_y = f64::NEG_INFINITY;
+        for &(px, py) in pts {
+            min_x = min_x.min(px);
+            max_x = max_x.max(px);
+            min_y = min_y.min(py);
+            max_y = max_y.max(py);
+        }
+
+        let x0 = (min_x.floor() as i32 - pad).max(0);
+        let x1 = (max_x.ceil() as i32 + pad).min(self.w - 1);
+        let y0 = (min_y.floor() as i32 - pad).max(0);
+        let y1 = (max_y.ceil() as i32 + pad).min(self.h - 1);
+
+        let thresh = half_w + 1.0;
+        for ly in y0..=y1 {
+            let py = f64::from(ly) + 0.5;
+            for lx in x0..=x1 {
+                let px = f64::from(lx) + 0.5;
+                let mut best_d = f64::INFINITY;
+                for seg in pts.windows(2) {
+                    let (sx0, sy0) = seg[0];
+                    let (sx1, sy1) = seg[1];
+                    if px < sx0.min(sx1) - thresh
+                        || px > sx0.max(sx1) + thresh
+                        || py < sy0.min(sy1) - thresh
+                        || py > sy0.max(sy1) + thresh
+                    {
+                        continue;
+                    }
+                    let d = dist_point_to_segment(px, py, sx0, sy0, sx1, sy1);
+                    if d < best_d {
+                        best_d = d;
+                    }
+                }
+                if closed && pts.len() >= 3 {
+                    let (sx0, sy0) = pts[pts.len() - 1];
+                    let (sx1, sy1) = pts[0];
+                    let d = dist_point_to_segment(px, py, sx0, sy0, sx1, sy1);
+                    if d < best_d {
+                        best_d = d;
+                    }
+                }
+                let cov = (half_w + 0.5 - best_d).clamp(0.0, 1.0);
+                if cov > 0.01 {
+                    self.blend_px(lx, ly, col, cov);
+                }
+            }
+        }
+    }
+
+    /// Renders an anti-aliased circular disc with optional concentric border ring using true alpha-over blending.
+    pub fn draw_disc_aa(
+        &mut self,
+        cx: f64,
+        cy: f64,
+        radius: f64,
+        fill: RgbColor,
+        border: Option<(RgbColor, f64)>,
+    ) {
+        if radius <= 0.0 {
+            return;
+        }
+        let pad = radius.ceil() as i32 + 2;
+        let x0 = (cx.floor() as i32 - pad).max(0);
+        let x1 = (cx.ceil() as i32 + pad).min(self.w - 1);
+        let y0 = (cy.floor() as i32 - pad).max(0);
+        let y1 = (cy.ceil() as i32 + pad).min(self.h - 1);
+        let (has_b, b_col, bt) = match border {
+            Some((bc, t)) if t > 0.0 => (true, bc, t.min(radius)),
+            _ => (false, fill, 0.0),
+        };
+        let inner_r = (radius - bt).max(0.0);
+
+        for ly in y0..=y1 {
+            let dy = (f64::from(ly) + 0.5) - cy;
+            for lx in x0..=x1 {
+                let dx = (f64::from(lx) + 0.5) - cx;
+                let d = (dx * dx + dy * dy).sqrt();
+                let outer_cov = (radius + 0.5 - d).clamp(0.0, 1.0);
+                if outer_cov <= 0.005 {
+                    continue;
+                }
+                if !has_b {
+                    self.blend_px(lx, ly, fill, outer_cov);
+                } else {
+                    let inner_cov = (inner_r + 0.5 - d).clamp(0.0, 1.0);
+                    let ring_col = lerp_rgb(b_col, fill, inner_cov);
+                    self.blend_px(lx, ly, ring_col, outer_cov);
+                }
+            }
+        }
+    }
+
+    pub fn blit(&self) {
+        if self.w > 0 && self.h > 0 && !self.buf.is_empty() {
+            let _ = draw::draw_image(
+                &self.buf,
+                self.x,
+                self.y,
+                self.w,
+                self.h,
+                fltk::enums::ColorDepth::Rgb8,
+            );
+        }
+    }
+}
+
+/// Renders a multi-slice `DonutChart` (or solid pie chart when `hole_d <= 0`) using adaptive 4x4 (16-tap)
+/// supersampling! Each slice is `(f0, f1, outer_radius, color)` where `f0..f1` is clockwise fraction `[0.0, 1.0]`
+/// starting from 12-o'clock. Produces silky-smooth outer rims, inner cutouts, hover pop-outs, and seamless radial joints.
+pub fn draw_aa_donut_ring(
+    cx: i32,
+    cy: i32,
+    base_d: i32,
+    hole_d: i32,
+    bg: RgbColor,
+    slices: &[(f64, f64, f64, RgbColor)],
+) {
+    if base_d <= 2 || slices.is_empty() {
+        return;
+    }
+    let max_outer_r = slices
+        .iter()
+        .map(|s| s.2)
+        .fold(f64::from(base_d) * 0.5, f64::max);
+    let inner_r = (f64::from(hole_d.max(0)) * 0.5).max(0.0);
+    let half_box = max_outer_r.ceil() as i32 + 2;
+    let bx = cx - half_box;
+    let by = cy - half_box;
+    let bsz = half_box * 2;
+    let mut raster = AaRaster::new(bx, by, bsz, bsz, bg);
+
+    let cxf = f64::from(cx - bx);
+    let cyf = f64::from(cy - by);
+    let offsets = [0.125_f64, 0.375, 0.625, 0.875];
+    let tau = std::f64::consts::TAU;
+    let multi_slice = slices.len() > 1;
+
+    let sample_point = |dx: f64, dy: f64| -> RgbColor {
+        let d2 = dx * dx + dy * dy;
+        if d2 < inner_r * inner_r || d2 > max_outer_r * max_outer_r {
+            return bg;
+        }
+        let mut ang = dx.atan2(-dy);
+        if ang < 0.0 {
+            ang += tau;
+        }
+        let frac = (ang / tau).clamp(0.0, 0.999_999_9);
+        for &(f0, f1, out_r, col) in slices {
+            if frac >= f0 && frac <= f1 {
+                if d2 <= out_r * out_r {
+                    return col;
+                }
+                return bg;
+            }
+        }
+        if let Some(&(_, _, out_r, col)) = slices.last() {
+            if d2 <= out_r * out_r {
+                return col;
+            }
+        }
+        bg
+    };
+
+    for ly in 0..bsz {
+        let py0 = f64::from(ly) - cyf;
+        for lx in 0..bsz {
+            let px0 = f64::from(lx) - cxf;
+            let d_center = ((px0 + 0.5).powi(2) + (py0 + 0.5).powi(2)).sqrt();
+            if d_center > max_outer_r + 1.1 || (inner_r > 1.2 && d_center < inner_r - 1.1) {
+                continue;
+            }
+
+            // Fast interior check when far from inner/outer circles and radial seams
+            let mut fast_col: Option<RgbColor> = None;
+            if d_center >= inner_r + 1.1 {
+                let mut ang = (px0 + 0.5).atan2(-(py0 + 0.5));
+                if ang < 0.0 {
+                    ang += tau;
+                }
+                let frac = (ang / tau).clamp(0.0, 0.999_999_9);
+                for &(f0, f1, out_r, col) in slices {
+                    if frac >= f0 && frac <= f1 {
+                        if d_center <= out_r - 1.1 {
+                            let near_seam = if multi_slice {
+                                let d0 = (frac - f0).abs().min(1.0 - (frac - f0).abs()) * tau * d_center;
+                                let d1 = (f1 - frac).abs().min(1.0 - (f1 - frac).abs()) * tau * d_center;
+                                d0 < 1.3 || d1 < 1.3
+                            } else {
+                                false
+                            };
+                            if !near_seam {
+                                fast_col = Some(col);
+                            }
+                        }
+                        break;
+                    }
+                }
+            }
+
+            let out_rgb = if let Some(solid) = fast_col {
+                solid
+            } else {
+                let mut r_acc = 0u32;
+                let mut g_acc = 0u32;
+                let mut b_acc = 0u32;
+                for &sy in &offsets {
+                    let dy = py0 + sy;
+                    for &sx in &offsets {
+                        let c = sample_point(px0 + sx, dy);
+                        r_acc += u32::from(c.r);
+                        g_acc += u32::from(c.g);
+                        b_acc += u32::from(c.b);
+                    }
+                }
+                RgbColor::new(
+                    ((r_acc + 8) / 16) as u8,
+                    ((g_acc + 8) / 16) as u8,
+                    ((b_acc + 8) / 16) as u8,
+                )
+            };
+
+            let idx = ((ly as usize) * (bsz as usize) + (lx as usize)) * 3;
+            raster.buf[idx] = out_rgb.r;
+            raster.buf[idx + 1] = out_rgb.g;
+            raster.buf[idx + 2] = out_rgb.b;
+        }
+    }
+
+    raster.blit();
+}
+
+/// Renders one or more concentric round-cap thick circular arc layers using analytical Signed Distance Fields!
+/// Angles `(start_deg_ccw, sweep_deg_ccw, color)` use standard math CCW degrees (`0°` = 3-o'clock, `90°` = 12-o'clock,
+/// `210°` = 8-o'clock, `-30°` = 4-o'clock). Ideal for `Gauge`, `Spinner`, and stroke-only circular rings.
+pub fn draw_aa_arc_layers(
+    cx: f64,
+    cy: f64,
+    mid_r: f64,
+    thickness: f64,
+    bg: RgbColor,
+    layers: &[(f64, f64, RgbColor)],
+) {
+    if mid_r <= 0.5 || thickness <= 0.2 || layers.is_empty() {
+        return;
+    }
+    let half_t = thickness * 0.5;
+    let max_ext = (mid_r + half_t).ceil() as i32 + 2;
+    let bx = cx.floor() as i32 - max_ext;
+    let by = cy.floor() as i32 - max_ext;
+    let bsz = max_ext * 2 + 1;
+    let mut raster = AaRaster::new(bx, by, bsz, bsz, bg);
+
+    let cxf = cx - f64::from(bx);
+    let cyf = cy - f64::from(by);
+    let tau = std::f64::consts::TAU;
+
+    struct PrecompArc {
+        full_ring: bool,
+        a0: f64,
+        sw: f64,
+        e0x: f64,
+        e0y: f64,
+        e1x: f64,
+        e1y: f64,
+        col: RgbColor,
+    }
+
+    let pre: Vec<PrecompArc> = layers
+        .iter()
+        .filter(|&&(_, sw, _)| sw.abs() > 0.05)
+        .map(|&(start_deg, sweep_deg, col)| {
+            let (s_deg, sw_deg) = if sweep_deg >= 0.0 {
+                (start_deg, sweep_deg)
+            } else {
+                (start_deg + sweep_deg, -sweep_deg)
+            };
+            let a0 = s_deg.to_radians();
+            let sw = sw_deg.to_radians();
+            PrecompArc {
+                full_ring: sw_deg >= 359.85,
+                a0,
+                sw,
+                e0x: mid_r * a0.cos(),
+                e0y: mid_r * a0.sin(),
+                e1x: mid_r * (a0 + sw).cos(),
+                e1y: mid_r * (a0 + sw).sin(),
+                col,
+            }
+        })
+        .collect();
+
+    if pre.is_empty() {
+        return;
+    }
+
+    for ly in 0..bsz {
+        let dy_math = -(f64::from(ly) + 0.5 - cyf);
+        for lx in 0..bsz {
+            let dx = f64::from(lx) + 0.5 - cxf;
+            let r = (dx * dx + dy_math * dy_math).sqrt();
+            if (r - mid_r).abs() > half_t + 1.0 {
+                continue;
+            }
+            let ang = dy_math.atan2(dx);
+            for arc in &pre {
+                let sdf = if arc.full_ring {
+                    (r - mid_r).abs()
+                } else {
+                    let rel = (ang - arc.a0).rem_euclid(tau);
+                    if rel <= arc.sw {
+                        (r - mid_r).abs()
+                    } else {
+                        let d0 = ((dx - arc.e0x).powi(2) + (dy_math - arc.e0y).powi(2)).sqrt();
+                        let d1 = ((dx - arc.e1x).powi(2) + (dy_math - arc.e1y).powi(2)).sqrt();
+                        d0.min(d1)
+                    }
+                };
+                let cov = (half_t + 0.5 - sdf).clamp(0.0, 1.0);
+                if cov > 0.005 {
+                    raster.blend_px(lx, ly, arc.col, cov);
+                }
+            }
+        }
+    }
+
+    raster.blit();
+}
+
+/// Draws a continuous, joint-free SDF anti-aliased polyline directly onto the active FLTK surface
+/// (respecting any active `push_clip` region, ideal for `Canvas.polyline` node wires & curves).
+pub fn draw_aa_polyline_direct(
+    pts: &[(f64, f64)],
+    width: f64,
+    col: RgbColor,
+    bg: RgbColor,
+    closed: bool,
+) {
+    if pts.len() < 2 {
+        return;
+    }
+    let half_w = (width * 0.5).max(0.5);
+    let pad = half_w.ceil() as i32 + 1;
+    let mut min_x = f64::INFINITY;
+    let mut max_x = f64::NEG_INFINITY;
+    let mut min_y = f64::INFINITY;
+    let mut max_y = f64::NEG_INFINITY;
+    for &(px, py) in pts {
+        min_x = min_x.min(px);
+        max_x = max_x.max(px);
+        min_y = min_y.min(py);
+        max_y = max_y.max(py);
+    }
+    let x0 = min_x.floor() as i32 - pad;
+    let x1 = max_x.ceil() as i32 + pad;
+    let y0 = min_y.floor() as i32 - pad;
+    let y1 = max_y.ceil() as i32 + pad;
+    let thresh = half_w + 1.0;
+
+    for py_i in y0..=y1 {
+        let py = f64::from(py_i) + 0.5;
+        let mut run_start: Option<(i32, RgbColor)> = None;
+        for px_i in x0..=x1 {
+            let px = f64::from(px_i) + 0.5;
+            let mut best_d = f64::INFINITY;
+            for seg in pts.windows(2) {
+                let (sx0, sy0) = seg[0];
+                let (sx1, sy1) = seg[1];
+                if px < sx0.min(sx1) - thresh
+                    || px > sx0.max(sx1) + thresh
+                    || py < sy0.min(sy1) - thresh
+                    || py > sy0.max(sy1) + thresh
+                {
+                    continue;
+                }
+                let d = dist_point_to_segment(px, py, sx0, sy0, sx1, sy1);
+                if d < best_d {
+                    best_d = d;
+                }
+            }
+            if closed && pts.len() >= 3 {
+                let (sx0, sy0) = pts[pts.len() - 1];
+                let (sx1, sy1) = pts[0];
+                let d = dist_point_to_segment(px, py, sx0, sy0, sx1, sy1);
+                if d < best_d {
+                    best_d = d;
+                }
+            }
+            let cov = (half_w + 0.5 - best_d).clamp(0.0, 1.0);
+            if cov > 0.02 {
+                let c = if cov >= 0.98 { col } else { lerp_rgb(bg, col, cov) };
+                match run_start {
+                    Some((rs, rc)) if rc == c => {
+                        let _ = rs;
+                    }
+                    Some((rs, rc)) => {
+                        draw::draw_rect_fill(rs, py_i, px_i - rs, 1, rc.to_fltk());
+                        run_start = Some((px_i, c));
+                    }
+                    None => {
+                        run_start = Some((px_i, c));
+                    }
+                }
+            } else if let Some((rs, rc)) = run_start.take() {
+                draw::draw_rect_fill(rs, py_i, px_i - rs, 1, rc.to_fltk());
+            }
+        }
+        if let Some((rs, rc)) = run_start.take() {
+            draw::draw_rect_fill(rs, py_i, x1 + 1 - rs, 1, rc.to_fltk());
+        }
+    }
+}
+
+/// Draws a 4x4 supersampled elliptical/circular filled pie sector directly onto the active FLTK surface.
+#[allow(clippy::too_many_arguments)]
+pub fn draw_aa_pie_sector_direct(
+    x: i32,
+    y: i32,
+    w: i32,
+    h: i32,
+    start_deg: f64,
+    end_deg: f64,
+    fill: RgbColor,
+    bg: RgbColor,
+) {
+    if w <= 0 || h <= 0 {
+        return;
+    }
+    let sweep_raw = end_deg - start_deg;
+    if sweep_raw.abs() <= 0.05 {
+        return;
+    }
+    let (s_deg, sw_deg) = if sweep_raw >= 0.0 {
+        (start_deg, sweep_raw)
+    } else {
+        (end_deg, -sweep_raw)
+    };
+    let full = sw_deg >= 359.85;
+    let a0 = s_deg.to_radians();
+    let sw = sw_deg.to_radians();
+    let tau = std::f64::consts::TAU;
+    let rx = f64::from(w) * 0.5;
+    let ry = f64::from(h) * 0.5;
+    let offsets = [0.125_f64, 0.375, 0.625, 0.875];
+
+    for iy in 0..h {
+        let mut run_start: Option<(i32, RgbColor)> = None;
+        for ix in 0..w {
+            let mut hits = 0u32;
+            for &sy in &offsets {
+                let ny = -((f64::from(iy) + sy - ry) / ry);
+                for &sx in &offsets {
+                    let nx = (f64::from(ix) + sx - rx) / rx;
+                    if nx * nx + ny * ny <= 1.0 {
+                        if full {
+                            hits += 1;
+                        } else {
+                            let ang = ny.atan2(nx);
+                            if (ang - a0).rem_euclid(tau) <= sw {
+                                hits += 1;
+                            }
+                        }
+                    }
+                }
+            }
+            if hits > 0 {
+                let c = if hits == 16 {
+                    fill
+                } else {
+                    lerp_rgb(bg, fill, f64::from(hits) / 16.0)
+                };
+                match run_start {
+                    Some((_, rc)) if rc == c => {}
+                    Some((rs, rc)) => {
+                        draw::draw_rect_fill(x + rs, y + iy, ix - rs, 1, rc.to_fltk());
+                        run_start = Some((ix, c));
+                    }
+                    None => run_start = Some((ix, c)),
+                }
+            } else if let Some((rs, rc)) = run_start.take() {
+                draw::draw_rect_fill(x + rs, y + iy, ix - rs, 1, rc.to_fltk());
+            }
+        }
+        if let Some((rs, rc)) = run_start.take() {
+            draw::draw_rect_fill(x + rs, y + iy, w - rs, 1, rc.to_fltk());
+        }
+    }
 }

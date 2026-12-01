@@ -15,8 +15,6 @@ import importlib
 from pathlib import Path
 from types import ModuleType
 
-from PIL import Image as PilImage
-
 from examples.ai_chat_client import build_ai_chat_client
 from examples.crud_manager import build_crud_manager
 from examples.node_editor import build_node_editor
@@ -35,8 +33,8 @@ COMPONENT_MODULES: list[str] = [
     "window", "title_bar", "menu_bar", "status_bar", "system_tray", "global_hotkey",
     # Navigation (7)
     "sidebar", "tabs", "segmented_control", "breadcrumb", "pagination", "steps", "command_palette",
-    # Data Entry (20)
-    "form_field", "input", "textarea", "number_input", "tag_input",
+    # Data Entry (21)
+    "form", "form_field", "input", "textarea", "number_input", "tag_input",
     "checkbox", "switch", "radio_group", "select_box", "combo_box",
     "multi_select", "transfer", "slider", "range_slider", "date_picker",
     "calendar_panel", "time_picker", "color_picker", "file_picker", "folder_picker",
@@ -55,9 +53,7 @@ COMPONENT_MODULES: list[str] = [
 
 def _save_png(app: App, win: Window, out_path: Path) -> None:
     app.flush()
-    w, h, rgb = win.capture_rgb()
-    out_path.parent.mkdir(parents=True, exist_ok=True)
-    PilImage.frombytes("RGB", (w, h), rgb).save(out_path, format="PNG", optimize=True)
+    win.save_png(str(out_path))
 
 
 def _capture_theme_i18n_pair(app: App) -> None:

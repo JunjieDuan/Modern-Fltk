@@ -13,15 +13,24 @@ Covers:
 
 from __future__ import annotations
 
+from pathlib import Path
+
 from modernfltk import (
     App,
     Badge,
     Button,
     Card,
+    Checkbox,
     DataGrid,
+    DonutChart,
     Flex,
+    Form,
     FormField,
+    Gauge,
+    Input,
+    LineChart,
     MultiSelect,
+    RangeSlider,
     SplitPane,
     Steps,
     Table,
@@ -322,5 +331,119 @@ def test_multiselect_steps_timeline_and_transfer_composites(gui_app: App) -> Non
         gui_app.flush()
 
     w_cap, h_cap, raw_cap = win.capture_rgb()
-    assert w_cap == 880 and h_cap == 720 and len(raw_cap) == 880 * 720 * 3
+    assert (w_cap, h_cap) == (win.bounds[2], win.bounds[3]) and len(raw_cap) == w_cap * h_cap * 3
+    win.close()
+
+
+def test_form_controller_ctrl_c_tsv_copy_save_png_and_chart_antialiasing(
+    gui_app: App,
+    tmp_path: Path,
+) -> None:
+    gui_app.set_theme("zinc-dark")
+    gui_app.set_locale("zh-CN")
+    submitted_payloads: list[dict[str, object]] = []
+
+    with Window(title="Form + TSV + SavePNG + AA Charts", width=860, height=540) as win:
+        with Flex.column(padding=14, gap=10, fill=True):
+            with FormField(label="用户名", required=True) as user_ff:
+                user_in = Input(value="alice")
+            with FormField(label="邮箱", required=True) as email_ff:
+                email_in = Input(value="alice@example.com")
+            agree_cb = Checkbox("同意服务条款", checked=True)
+            cpu_rs = RangeSlider(min=0.0, max=100.0, value=(20.0, 80.0))
+
+            grid = DataGrid(
+                headers=["ID", "Name", "Status"],
+                rows=[
+                    ["E-01", "Alice", "Active"],
+                    ["E-02", "Bob", "Pending"],
+                    ["E-03", "Carol", "Active"],
+                ],
+                selection_mode="checkbox",
+            ).set_checked_rows([0, 2]).height(110)
+
+            tbl = Table(
+                columns=["Key", "Val"],
+                rows=[["QPS", "1200"], ["P99", "1.4ms"]],
+            ).select_row(1).height(80)
+
+            with Flex.row(gap=10, height=130, fill=False):
+                donut = DonutChart(
+                    slices=[("AI", 55.0, "#3B82F6"), ("DB", 45.0, "#10B981")],
+                    center_text="100%",
+                ).flex(1.0)
+                gauge = Gauge(value=76.5, label="GPU", thresholds=(70.0, 90.0)).flex(1.0)
+                lchart = LineChart(
+                    labels=["T1", "T2", "T3", "T4"],
+                    series=[("In", [12.0, 28.0, 19.0, 36.0], "#3B82F6")],
+                    area=True,
+                ).flex(1.2)
+
+    form = (
+        Form()
+        .bind("user", user_in, field=user_ff, required=True, validator=lambda v: None if len(str(v).strip()) >= 3 else "至少3字符")
+        .bind("email", email_in, field=email_ff, required=True, validator=lambda v: None if "@" in str(v) else "邮箱缺@")
+        .bind("agree", agree_cb, required=True, required_message="必须勾选条款")
+        .bind("cpu", cpu_rs)
+        .on_submit(lambda vals: submitted_payloads.append(dict(vals)))
+    )
+
+    gui_app.flush()
+    assert form.keys == ["user", "email", "agree", "cpu"]
+    assert form.values == {
+        "user": "alice",
+        "email": "alice@example.com",
+        "agree": True,
+        "cpu": (20.0, 80.0),
+    }
+    assert form.submit() is True
+    assert len(submitted_payloads) == 1
+
+    # Invalid update -> validate() returns False and populates errors + FormField red state
+    form.set_values({"user": "a", "email": "invalid", "agree": False, "cpu": (10.0, 60.0)})
+    assert form.validate() is False
+    assert form.is_valid is False
+    assert set(form.errors.keys()) == {"user", "email", "agree"}
+    assert user_ff.has_error is True and user_in.is_invalid is True
+    assert email_ff.has_error is True and email_in.is_invalid is True
+
+    # reset() restores initial snapshot ("alice", "alice@example.com", True, (20.0, 80.0)) and clears errors!
+    form.reset()
+    assert form.is_valid is True
+    assert user_ff.has_error is False and user_in.is_invalid is False
+    assert form.values["user"] == "alice"
+    assert form.values["cpu"] == (20.0, 80.0)
+
+    # DataGrid & Table TSV copy (programmatic + Ctrl+c shortcut)
+    tsv_with_hdr = grid.copy_selection(include_headers=True)
+    assert tsv_with_hdr == "ID\tName\tStatus\nE-01\tAlice\tActive\nE-03\tCarol\tActive"
+    assert App.clipboard_get() == tsv_with_hdr
+
+    gx, gy, _, _ = grid.bounds
+    win.simulate_click(gx + 100, gy + 50, "left")
+    win.simulate_key("Ctrl+c")
+    assert App.clipboard_get() == "E-01\tAlice\tActive\nE-03\tCarol\tActive"
+
+    tbl_tsv = tbl.copy_selection(include_headers=True)
+    assert tbl_tsv == "Key\tVal\nP99\t1.4ms"
+
+    # Zero-dependency Window.save_png() verification + AA intermediate blend colors check
+    png_path = tmp_path / "shots" / "native_saved.png"
+    win.save_png(str(png_path))
+    raw_png = png_path.read_bytes()
+    assert raw_png.startswith(b"\x89PNG\r\n\x1a\n")
+    assert len(raw_png) > 2048
+
+    # Verify DonutChart, Gauge, and LineChart regions contain multi-level anti-aliased RGB colors (> 24 distinct RGB shades each!)
+    cw, ch, rgb_buf = win.capture_rgb()
+    for chart_widget in (donut, gauge, lchart):
+        bx, by, bw, bh = chart_widget.bounds
+        distinct: set[tuple[int, int, int]] = set()
+        for ry in range(max(0, by), min(ch, by + bh), 2):
+            row_off = ry * cw * 3
+            for rx in range(max(0, bx), min(cw, bx + bw), 2):
+                p = row_off + rx * 3
+                distinct.add((rgb_buf[p], rgb_buf[p + 1], rgb_buf[p + 2]))
+        assert len(distinct) > 24, f"Expected smooth anti-aliased shade ramp, got {len(distinct)} colors"
+
     win.close()

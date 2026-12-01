@@ -334,15 +334,16 @@ def test_button_natural_height_in_tall_row_and_crud_datagrid_pagination_pipeline
         cm.refresh_view()
         gui_app.flush()
         assert cm.grid.row_count == 25
+        # Scroll row 8 to top so newly grown rows 11 (offset 3) & 14 (offset 6) are visible even on 1024x768 CI VMs!
+        cm.grid.scroll_to_row(8)
+        gui_app.flush()
         gx25, gy25, _, _ = cm.grid.bounds
-        # Click checkbox on visual row 11 (12th row) -> must check [11], NOT [9] or [10]!
-        cm.window.simulate_click(gx25 + 20, gy25 + 38 + 11 * 38 + 19, "left")
+        # Click checkbox on visual row 11 (3 slots below top row 8) -> must check [11], NOT [9] or [10]!
+        cm.window.simulate_click(gx25 + 20, gy25 + 38 + 3 * 38 + 19, "left")
         gui_app.flush()
         assert cm.grid.checked_rows == [11]
-        # Scroll to row 10 and click row 14 (15th row, 4 slots below top) -> must check [11, 14]!
-        cm.grid.scroll_to_row(10)
-        gui_app.flush()
-        cm.window.simulate_click(gx25 + 20, gy25 + 38 + 4 * 38 + 19, "left")
+        # Click row 14 (6 slots below top row 8) -> must check [11, 14]!
+        cm.window.simulate_click(gx25 + 20, gy25 + 38 + 6 * 38 + 19, "left")
         gui_app.flush()
         assert cm.grid.checked_rows == [11, 14]
 

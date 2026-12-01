@@ -282,8 +282,14 @@ fn draw_nav_item(
                 } else {
                     palette.card
                 };
-                draw::draw_circle_fill(dot_x - 1, dot_y - 1, 9, ring_bg.to_fltk());
-                draw::draw_circle_fill(dot_x, dot_y, 7, palette.success.to_fltk());
+                primitives::set_ambient_surface(ring_bg);
+                primitives::draw_circle_disc(
+                    dot_x - 1,
+                    dot_y - 1,
+                    9,
+                    palette.success,
+                    Some((ring_bg, 1)),
+                );
             }
         }
     } else {

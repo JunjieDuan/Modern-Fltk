@@ -589,17 +589,17 @@ impl Flex {
             fltk_group.super_draw(false);
             let weak_card = Rc::downgrade(&node);
             fltk_group.draw(move |f| {
+                let palette = runtime::current_theme_unchecked();
+                let outer_bg = if parent_is_card {
+                    palette.card
+                } else {
+                    palette.background
+                };
                 let full_redraw = f.damage_type() != fltk::enums::Damage::Child;
                 if full_redraw {
-                    let palette = runtime::current_theme_unchecked();
                     let custom_r = weak_card
                         .upgrade()
                         .and_then(|s| s.try_borrow().ok().and_then(|b| b.card_radius));
-                    let outer_bg = if parent_is_card {
-                        palette.card
-                    } else {
-                        palette.background
-                    };
                     primitives::clear_surface(f.x(), f.y(), f.w(), f.h(), outer_bg);
                     primitives::draw_elevated_rounded_box(
                         f.x(),
@@ -612,7 +612,9 @@ impl Flex {
                         palette.subtle_shadow,
                     );
                 }
+                primitives::set_ambient_surface(palette.card);
                 f.draw_children();
+                primitives::set_ambient_surface(outer_bg);
             });
         }
 

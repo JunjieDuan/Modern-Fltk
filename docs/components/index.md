@@ -1,6 +1,6 @@
-# 组件总览（75 个独立组件）
+# 组件总览（76 个独立组件）
 
-`ModernFltk` 按照现代桌面设计系统规范，将全部可视化与系统集成组件划分为 **8 大职能分类、共 75 篇独立组件文档**。每篇文档均包含**适用场景指引、1:1 真实窗口截图、零外部耦合的独立可运行示例（`examples/components/*.py`）以及完整构造函数/方法/事件/属性 API 参考表**。
+`ModernFltk` 按照现代桌面设计系统规范，将全部可视化与系统集成组件划分为 **8 大职能分类、共 76 篇独立组件文档**。每篇文档均包含**适用场景指引、1:1 真实窗口截图、零外部耦合的独立可运行示例（`examples/components/*.py`）以及完整构造函数/方法/事件/属性 API 参考表**。
 
 ---
 
@@ -141,6 +141,10 @@
 支持原生中文/日文输入法、统一 `.invalid()` 红框校验与窗口顶层圆角弹出的全系列表单控件。
 
 <div class="mfltk-card-grid">
+  <a class="mfltk-card-item" href="data-entry/form/">
+    <strong>Form 表单聚合控制器</strong>
+    <span>多字段键值字典读写、批量规则校验与一键快照重置控制器。</span>
+  </a>
   <a class="mfltk-card-item" href="data-entry/form-field/">
     <strong>FormField 表单项与校验</strong>
     <span>统一封装必填星号标签、输入控件、辅助说明与动态错误提示的自适应测高容...</span>

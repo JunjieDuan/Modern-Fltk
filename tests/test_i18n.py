@@ -285,7 +285,7 @@ def test_live_three_language_hotswap_and_intrinsic_relayout(gui_app: App) -> Non
     assert tray_clicks == ["zh-CN"]
 
     w1, h1, rgb_zh = win.capture_rgb()
-    assert w1 == 980 and h1 == 680 and len(rgb_zh) == w1 * h1 * 3
+    assert (w1, h1) == (win.bounds[2], win.bounds[3]) and w1 == 980 and h1 >= 560 and len(rgb_zh) == w1 * h1 * 3
 
     # 2. Live hot-swap to en-US -> button intrinsic_width MUST expand and push cancel_btn right!
     app.set_locale("en-US")

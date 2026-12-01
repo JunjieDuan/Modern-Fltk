@@ -131,6 +131,7 @@ DataGrid(headers: Sequence[str], rows: Sequence[Sequence[str]] | None = None, ed
 | `.column_editors` | `.column_editors(editors: Mapping[int, Sequence[str]])` | `DataGrid` | 为指定列配置双击下拉枚举选项字典 `{col_idx: [选项...]}` |
 | `.column_weights` | `.column_weights(weights: Sequence[float])` | `DataGrid` | 设置各列不等宽分配权重 |
 | `.set_column_width` | `.set_column_width(col: int, width: int)` | `DataGrid` | 显式设置指定列的像素宽度并记入列宽记忆 |
+| `.copy_selection` | `.copy_selection(include_headers: bool = False)` | `str` | 将当前已勾选行（或当前选中行）导出为制表符分隔文本（TSV，可直接粘贴进 Excel）写入系统剪贴板并返回字符串；表格聚焦时按 `Ctrl+C` 同样自动触发复制 |
 | `.set_column_widths` | `.set_column_widths(widths: Sequence[int])` | `DataGrid` | 批量设置所有列的像素宽度 |
 | `.reset_column_widths` | `.reset_column_widths()` | `DataGrid` | 清除手动拖拽列宽记忆，恢复按比例分配列宽 |
 | `.column_aligns` | `.column_aligns(aligns: Sequence[TextAlignValue \| str])` | `DataGrid` | 设置各列文本水平对齐方式（`'left'` / `'center'` / `'right'`） |

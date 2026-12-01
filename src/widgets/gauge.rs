@@ -8,7 +8,6 @@ use crate::widgets::{
     request_widget_redraw, set_constraints_col_span, set_constraints_flex, set_constraints_visible,
     set_widget_tooltip, ChildElement, ContainerFrame, LayoutConstraints,
 };
-use fltk::draw;
 use fltk::enums::{Align, Event as FltkEvent, Font, FrameType};
 use fltk::prelude::*;
 use pyo3::prelude::*;
@@ -16,27 +15,6 @@ use pyo3::types::PySequence;
 use std::cell::{Cell, RefCell};
 use std::f64::consts::PI;
 use std::rc::Rc;
-
-/// Draws a filled pie sector from `start_deg` to `end_deg` (`start_deg < end_deg`, counter-clockwise),
-/// automatically splitting sweeps `> 180°` in half so Win32 GDI `Pie()` never degenerates near `360°`.
-fn draw_pie_sector_safe(x: i32, y: i32, d: i32, start_deg: f64, end_deg: f64, color: RgbColor) {
-    if d <= 0 || end_deg <= start_deg + 0.05 {
-        return;
-    }
-    let sweep = end_deg - start_deg;
-    if sweep >= 359.8 {
-        primitives::draw_circle_disc(x, y, d, color, None);
-        return;
-    }
-    draw::set_draw_color(color.to_fltk());
-    if sweep > 180.0 {
-        let mid = (start_deg + end_deg) * 0.5;
-        draw::draw_pie(x, y, d, d, start_deg, mid + 0.3);
-        draw::draw_pie(x, y, d, d, mid - 0.3, end_deg);
-    } else {
-        draw::draw_pie(x, y, d, d, start_deg, end_deg);
-    }
-}
 
 #[derive(Clone)]
 pub struct DonutSliceSpec {
@@ -234,6 +212,7 @@ impl DonutChart {
                 pal.card,
                 Some(pal.border),
             );
+            primitives::set_ambient_surface(pal.card);
 
             let has_title = !title_s.is_empty();
             if has_title {
@@ -281,7 +260,13 @@ impl DonutChart {
                 return;
             }
 
-            // Draw clockwise starting from 12-o'clock (90.0 deg)
+            // Draw 16-tap MSAA clockwise ring slices starting from 12-o'clock
+            let hole_d = if thick > 0.01 {
+                ((f64::from(d) * (1.0 - thick)).round() as i32).max(16)
+            } else {
+                0
+            };
+            let mut slice_geoms: Vec<(f64, f64, f64, RgbColor)> = Vec::with_capacity(slices_v.len());
             let mut acc_frac = 0.0f64;
             for (i, sl) in slices_v.iter().enumerate() {
                 if sl.value <= 0.0 {
@@ -292,28 +277,22 @@ impl DonutChart {
                 let f1 = (acc_frac + frac).min(1.0);
                 acc_frac = f1;
 
-                let top_deg = 90.0 - f0 * 360.0;
-                let bot_deg = 90.0 - f1 * 360.0;
                 let scol = sl
                     .color
                     .map_or_else(|| series_palette_color(i, &pal), |cs| cs.resolve(&pal));
                 let is_hov = hov == Some(i);
-                let cur_d = if is_hov { d + 6 } else { d };
-                let cur_r = cur_d / 2;
+                let out_r = if is_hov {
+                    f64::from(d) * 0.5 + 3.0
+                } else {
+                    f64::from(d) * 0.5
+                };
                 let col = if is_hov { scol.shift(14) } else { scol };
-                draw_pie_sector_safe(cx - cur_r, cy - cur_r, cur_d, bot_deg, top_deg, col);
+                slice_geoms.push((f0, f1, out_r, col));
             }
+            primitives::draw_aa_donut_ring(cx, cy, d, hole_d, pal.card, &slice_geoms);
 
-            // Inner donut hole + center headline & subtext
-            if thick > 0.01 {
-                let hole_d = ((f64::from(d) * (1.0 - thick)).round() as i32).max(16);
-                primitives::draw_circle_disc(
-                    cx - hole_d / 2,
-                    cy - hole_d / 2,
-                    hole_d,
-                    pal.card,
-                    None,
-                );
+            // Center headline & subtext inside donut hole
+            if hole_d >= 16 {
 
                 let headline = if let Some(h_idx) = hov.and_then(|idx| slices_v.get(idx)) {
                     format!("{:.0}%", (h_idx.value / total) * 100.0)
@@ -667,19 +646,6 @@ struct GaugeState {
     parent_is_card: bool,
 }
 
-fn draw_arc_cap(cx: i32, cy: i32, mid_r: f64, thickness: i32, deg: f64, color: RgbColor) {
-    let rad = deg * PI / 180.0;
-    let ex = cx + (mid_r * rad.cos()).round() as i32;
-    let ey = cy - (mid_r * rad.sin()).round() as i32;
-    primitives::draw_circle_disc(
-        ex - thickness / 2,
-        ey - thickness / 2,
-        thickness,
-        color,
-        None,
-    );
-}
-
 /// 240-degree horseshoe radial Dashboard Gauge for CPU/GPU/Memory load, temperature, or RPM,
 /// featuring semantic threshold auto-coloring (`primary`/`success` -> `warning` -> `danger`).
 #[pyclass(module = "modernfltk", unsendable)]
@@ -794,6 +760,7 @@ impl Gauge {
                 pal.card,
                 Some(pal.border),
             );
+            primitives::set_ambient_surface(pal.card);
 
             let avail_w = (w.w() - 28).max(48);
             let avail_h = (w.h() - 28).max(48);
@@ -802,9 +769,6 @@ impl Gauge {
             let inner_d = (d - ring_t * 2).max(16);
             let cx = w.x() + w.w() / 2;
             let cy = w.y() + w.h() / 2 + d / 10;
-
-            // Track spans 240 deg over top: [-30.0, 210.0]
-            draw_pie_sector_safe(cx - d / 2, cy - d / 2, d, -30.0, 210.0, pal.muted);
 
             let ratio = ((val - min_v) / (max_v - min_v).max(1e-9)).clamp(0.0, 1.0);
             let active_col = if let Some(cs) = c_over {
@@ -823,28 +787,21 @@ impl Gauge {
                 }
             };
 
-            let sweep = ratio * 240.0;
-            if sweep > 0.5 {
-                let a_start = 210.0 - sweep;
-                draw_pie_sector_safe(cx - d / 2, cy - d / 2, d, a_start, 210.0, active_col);
-            }
-
-            // Cut out inner circle to form uniform-width horseshoe ring
-            primitives::draw_circle_disc(
-                cx - inner_d / 2,
-                cy - inner_d / 2,
-                inner_d,
-                pal.card,
-                None,
-            );
-
-            // Semicircular rounded end-caps on track and active arc
             let mid_r = f64::from(d - ring_t) * 0.5;
-            draw_arc_cap(cx, cy, mid_r, ring_t, -30.0, pal.muted);
-            draw_arc_cap(cx, cy, mid_r, ring_t, 210.0, if sweep > 0.5 { active_col } else { pal.muted });
-            if sweep > 0.5 {
-                draw_arc_cap(cx, cy, mid_r, ring_t, 210.0 - sweep, active_col);
+            let sweep = ratio * 240.0;
+            let mut arc_layers = Vec::with_capacity(2);
+            arc_layers.push((-30.0, 240.0, pal.muted));
+            if sweep > 0.25 {
+                arc_layers.push((210.0 - sweep, sweep, active_col));
             }
+            primitives::draw_aa_arc_layers(
+                f64::from(cx),
+                f64::from(cy),
+                mid_r,
+                f64::from(ring_t),
+                pal.card,
+                &arc_layers,
+            );
 
             // Center readout + label
             let val_str = format!("{}{}", format_compact_val(val), unit_s);

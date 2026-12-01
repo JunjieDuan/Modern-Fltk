@@ -110,6 +110,7 @@ Window(title: str = 'ModernFltk', width: int = 640, height: int = 480, resizable
 | `.center` | `.center()` | `Window` | 将窗口移动至当前所在屏幕正中央 |
 | `.context_menu` | `.context_menu(menu: ContextMenu)` | `Window` | 为当前组件绑定右键上下文弹出菜单 |
 | `.capture_rgb` | `.capture_rgb()` | `tuple[int, int, bytes]` | 离屏光栅化截取窗口图像，返回 `(width, height, rgb_bytes)` |
+| `.save_png` | `.save_png(path: str)` | `Window` | 零第三方依赖（无需安装 Pillow）直接将当前窗口离屏帧缓冲区编码保存为无损 PNG 文件 |
 | `.simulate_move` | `.simulate_move(x: int, y: int)` | `bool` | 测试注入：模拟鼠标移动至窗口坐标 `(x, y)` |
 | `.simulate_click` | `.simulate_click(x: int, y: int, button: MouseButtonName \| str = 'left')` | `bool` | 测试注入：模拟点击指定坐标或系统托盘 |
 | `.simulate_double_click` | `.simulate_double_click(x: int, y: int)` | `bool` | 测试注入：模拟双击窗口坐标 `(x, y)` |

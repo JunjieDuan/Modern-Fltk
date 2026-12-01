@@ -815,6 +815,37 @@ fn begin_cell_edit(
     true
 }
 
+fn format_datagrid_selection_tsv(st: &DataGridState, include_headers: bool) -> String {
+    let n = st.row_count();
+    let mut target_rows: Vec<usize> = Vec::new();
+    if st.selection_mode == GridSelectionMode::Checkbox {
+        for vr in 0..n {
+            if st.is_vis_row_checked(vr) {
+                target_rows.push(vr);
+            }
+        }
+    }
+    if target_rows.is_empty() {
+        if let Some(vr) = st.selected_row {
+            if vr < n {
+                target_rows.push(vr);
+            }
+        }
+    }
+    if target_rows.is_empty() {
+        return String::new();
+    }
+    let mut lines: Vec<String> = Vec::with_capacity(target_rows.len() + usize::from(include_headers));
+    if include_headers && !st.headers.is_empty() {
+        lines.push(st.headers.join("\t"));
+    }
+    for vr in target_rows {
+        let row_vec = st.get_visual_row_vec(vr);
+        lines.push(row_vec.join("\t"));
+    }
+    lines.join("\n")
+}
+
 /// High-capacity virtualized & inline-editable data grid (`100,000+` rows at 60fps via indirect
 /// index sorting + viewport-only cell rendering + single reusable native IME-capable cell editor).
 #[pyclass(module = "modernfltk", unsendable)]
@@ -1960,6 +1991,23 @@ impl DataGrid {
                 }
             }
 
+            // Ctrl+C / Cmd+C copies checked or selected row(s) as Excel-ready TSV!
+            if (ev == FltkEvent::KeyDown || ev == FltkEvent::Shortcut)
+                && st_sim.borrow().active_edit.is_none()
+            {
+                let mods = runtime::ev_state();
+                let ctrl_or_cmd =
+                    (mods.bits() & (Shortcut::Ctrl.bits() | Shortcut::Command.bits())) != 0;
+                let key = runtime::ev_key();
+                if ctrl_or_cmd && (key == Key::from_char('c') || key == Key::from_char('C')) {
+                    let tsv = format_datagrid_selection_tsv(&st_sim.borrow(), false);
+                    if !tsv.is_empty() {
+                        let _ = runtime::clipboard_set_text(&tsv);
+                        return true;
+                    }
+                }
+            }
+
             if !runtime::is_simulating_event() {
                 return false;
             }
@@ -1967,6 +2015,7 @@ impl DataGrid {
                 if !runtime::ev_clicks() && st_sim.borrow().active_edit.is_some() {
                     commit_and_hide_editor(&st_sim, &mut ed_for_sim, t, true);
                 }
+                let _ = t.take_focus();
                 return true;
             }
             if ev == FltkEvent::Released && runtime::ev_mouse_button() == MouseButton::Left {
@@ -2582,6 +2631,18 @@ impl DataGrid {
         Ok((0..n)
             .map(|c| self.table.col_width(prefix + (c as i32)))
             .collect())
+    }
+
+    /// Copies checked rows (in checkbox mode when non-empty) or the active selected row as
+    /// Tab-Separated Values (`\t` / `\n`) to the system clipboard and returns the TSV string.
+    #[pyo3(signature = (include_headers=false))]
+    pub fn copy_selection(&self, include_headers: bool) -> PyResult<String> {
+        self.ensure_alive()?;
+        let tsv = format_datagrid_selection_tsv(&self.state.borrow(), include_headers);
+        if !tsv.is_empty() {
+            runtime::clipboard_set_text(&tsv)?;
+        }
+        Ok(tsv)
     }
 
     pub fn set_column_width<'py>(

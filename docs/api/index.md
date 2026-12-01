@@ -1,6 +1,6 @@
-# 公开导出符号总表（97 项）
+# 公开导出符号总表（98 项）
 
-`modernfltk` 顶层包共导出 **97 个公开符号**，完整静态类型声明位于 [`python/modernfltk/__init__.pyi`](https://github.com/JunjieDuan/Modern-Fltk/blob/main/python/modernfltk/__init__.pyi)。
+`modernfltk` 顶层包共导出 **98 个公开符号**，完整静态类型声明位于 [`python/modernfltk/__init__.pyi`](https://github.com/JunjieDuan/Modern-Fltk/blob/main/python/modernfltk/__init__.pyi)。
 
 ---
 
@@ -21,7 +21,7 @@
 
 ---
 
-## 2. 可视化与桌面壳组件（78 个类 -> 75 篇独立组件文档）
+## 2. 可视化与桌面壳组件（79 个类 -> 76 篇独立组件文档）
 
 > 其中 `Button` 页面涵盖 `Button` / `PrimaryButton` / `SecondaryButton`（3 个类），`Tabs` 页面涵盖 `Tabs` / `Tab`（2 个类），`Accordion` 页面涵盖 `Accordion` / `Collapsible`（2 个类）。请前往 **[组件总览](../components/index.md)** 按分类查阅每个组件的独立文档。
 

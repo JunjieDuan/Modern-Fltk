@@ -186,6 +186,38 @@ fn distribute_table_columns_from_state(
     }
 }
 
+fn format_table_selection_tsv(
+    tbl: &mut TableRow,
+    st: &TableState,
+    include_headers: bool,
+) -> String {
+    let nrows = st.rows.len();
+    let mut target_rows: Vec<usize> = Vec::new();
+    for r in 0..nrows {
+        if tbl.row_selected(r as i32) {
+            target_rows.push(r);
+        }
+    }
+    if target_rows.is_empty() {
+        if let Some(sr) = st.selected_row {
+            if sr < nrows {
+                target_rows.push(sr);
+            }
+        }
+    }
+    if target_rows.is_empty() {
+        return String::new();
+    }
+    let mut lines: Vec<String> = Vec::with_capacity(target_rows.len() + usize::from(include_headers));
+    if include_headers && !st.columns.is_empty() {
+        lines.push(st.columns.join("\t"));
+    }
+    for r in target_rows {
+        lines.push(st.rows[r].join("\t"));
+    }
+    lines.join("\n")
+}
+
 /// Multi-column themed data Table built on `fltk::table::TableRow` with custom cell rendering.
 #[pyclass(module = "modernfltk", unsendable)]
 pub struct Table {
@@ -466,6 +498,24 @@ impl Table {
 
         let state_for_sim = Rc::clone(&state);
         table.handle(move |t, ev| {
+            if ev == fltk::enums::Event::KeyDown || ev == fltk::enums::Event::Shortcut {
+                let mods = runtime::ev_state();
+                let ctrl_or_cmd = (mods.bits()
+                    & (fltk::enums::Shortcut::Ctrl.bits()
+                        | fltk::enums::Shortcut::Command.bits()))
+                    != 0;
+                let key = runtime::ev_key();
+                if ctrl_or_cmd
+                    && (key == fltk::enums::Key::from_char('c')
+                        || key == fltk::enums::Key::from_char('C'))
+                {
+                    let tsv = format_table_selection_tsv(t, &state_for_sim.borrow(), false);
+                    if !tsv.is_empty() {
+                        let _ = runtime::clipboard_set_text(&tsv);
+                        return true;
+                    }
+                }
+            }
             if !runtime::is_simulating_event() {
                 return false;
             }
@@ -557,7 +607,11 @@ impl Table {
                     }
                 }
             }
-            ev == fltk::enums::Event::Push
+            if ev == fltk::enums::Event::Push {
+                let _ = t.take_focus();
+                return true;
+            }
+            false
         });
 
         let mut table_for_theme = table.clone();
@@ -840,6 +894,18 @@ impl Table {
             }
         }
         Ok(out)
+    }
+
+    /// Copies selected row(s) as Tab-Separated Values (`\t` / `\n`) to the system clipboard and returns the TSV string.
+    #[pyo3(signature = (include_headers=false))]
+    pub fn copy_selection(&self, include_headers: bool) -> PyResult<String> {
+        self.ensure_alive()?;
+        let mut tbl = self.table.clone();
+        let tsv = format_table_selection_tsv(&mut tbl, &self.state.borrow(), include_headers);
+        if !tsv.is_empty() {
+            runtime::clipboard_set_text(&tsv)?;
+        }
+        Ok(tsv)
     }
 
     #[pyo3(signature = (column, ascending=true))]

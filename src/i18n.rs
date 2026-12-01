@@ -220,6 +220,8 @@ impl ThreadI18nStore {
         en.insert("@mfltk.transfer.source".to_string(), "Available".to_string());
         en.insert("@mfltk.transfer.target".to_string(), "Selected".to_string());
         en.insert("@mfltk.transfer.search".to_string(), "Filter...".to_string());
+        en.insert("@mfltk.form.required".to_string(), "This field is required.".to_string());
+        en.insert("@mfltk.form.invalid".to_string(), "Invalid value.".to_string());
         catalogs.insert("en-US".to_string(), en);
 
         // 2. Built-in Simplified Chinese (zh-CN)
@@ -302,6 +304,8 @@ impl ThreadI18nStore {
         zh.insert("@mfltk.transfer.source".to_string(), "候选列表".to_string());
         zh.insert("@mfltk.transfer.target".to_string(), "已选列表".to_string());
         zh.insert("@mfltk.transfer.search".to_string(), "搜索过滤...".to_string());
+        zh.insert("@mfltk.form.required".to_string(), "此项为必填项".to_string());
+        zh.insert("@mfltk.form.invalid".to_string(), "输入格式不正确".to_string());
         catalogs.insert("zh-CN".to_string(), zh);
 
         // 3. Built-in Japanese (ja-JP)
@@ -387,6 +391,8 @@ impl ThreadI18nStore {
         ja.insert("@mfltk.transfer.source".to_string(), "候補リスト".to_string());
         ja.insert("@mfltk.transfer.target".to_string(), "選択済み".to_string());
         ja.insert("@mfltk.transfer.search".to_string(), "絞り込み...".to_string());
+        ja.insert("@mfltk.form.required".to_string(), "この項目は必須です".to_string());
+        ja.insert("@mfltk.form.invalid".to_string(), "入力値が正しくありません".to_string());
         catalogs.insert("ja-JP".to_string(), ja);
 
         Self {
@@ -605,7 +611,12 @@ impl I18n {
         if runtime::is_app_initialized() {
             Ok(runtime::set_active_locale(locale)?)
         } else {
-            Ok(set_store_locale_only(locale)?)
+            let prev = active_locale();
+            let norm = set_store_locale_only(locale)?;
+            if norm != prev {
+                notify_locale_subscribers(&norm);
+            }
+            Ok(norm)
         }
     }
 

@@ -109,46 +109,34 @@ pub fn draw_sparkline_box(
 
             let span = max_v - min_v;
             let n = values.len();
-            let mut coords: Vec<(i32, i32)> = Vec::with_capacity(n);
+            let mut raster = primitives::AaRaster::new(x, y, w, h, surface);
+            let mut local_pts: Vec<(f64, f64)> = Vec::with_capacity(n);
             for (i, &val) in values.iter().enumerate() {
-                let px = plot_x + ((i as i64 * i64::from(plot_w)) / ((n - 1) as i64)) as i32;
+                let lx = f64::from(pad_x) + (i as f64 * f64::from(plot_w)) / ((n - 1) as f64);
                 let norm = if span.abs() > 1e-9 {
                     ((val - min_v) / span).clamp(0.0, 1.0)
                 } else {
                     0.5
                 };
-                let py = plot_y + plot_h - ((norm * f64::from(plot_h)).round() as i32);
-                coords.push((px, py));
+                let ly = f64::from(pad_y) + f64::from(plot_h) * (1.0 - norm);
+                local_pts.push((lx, ly));
             }
 
-            // Subtle blended area fill underneath the sparkline curve
-            let area_col = accent.blend(surface, 18);
-            draw::set_draw_color(area_col.to_fltk());
-            draw::begin_complex_polygon();
-            draw::vertex(f64::from(coords[0].0), f64::from(plot_y + plot_h));
-            for &(px, py) in &coords {
-                draw::vertex(f64::from(px), f64::from(py));
-            }
-            if let Some(&(last_x, _)) = coords.last() {
-                draw::vertex(f64::from(last_x), f64::from(plot_y + plot_h));
-            }
-            draw::end_complex_polygon();
-
-            draw::set_draw_color(accent.to_fltk());
-            draw::set_line_style(
-                draw::LineStyle::Solid | draw::LineStyle::CapRound | draw::LineStyle::JoinRound,
-                2,
+            raster.draw_gradient_area(
+                &local_pts,
+                f64::from(pad_y + plot_h),
+                accent,
+                0.24,
+                0.03,
             );
-            for pair in coords.windows(2) {
-                draw::draw_line(pair[0].0, pair[0].1, pair[1].0, pair[1].1);
+            raster.draw_polyline_aa(&local_pts, 1.9, accent, false);
+            if let Some(&(lx, ly)) = local_pts.last() {
+                raster.draw_disc_aa(lx, ly, 3.0, accent, Some((surface, 1.2)));
             }
-            draw::set_line_style(draw::LineStyle::Solid, 0);
-
-            if let Some(&(lx, ly)) = coords.last() {
-                primitives::draw_circle_disc(lx - 3, ly - 3, 6, accent, Some((surface, 1)));
-            }
+            raster.blit();
         }
         SparklineVariant::Bar => {
+            primitives::set_ambient_surface(surface);
             let n = values.len() as i32;
             let gap = if n > 20 { 1 } else { 2 };
             let bar_w = ((plot_w - gap * (n - 1).max(0)) / n.max(1)).max(1);

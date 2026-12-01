@@ -2901,6 +2901,67 @@ impl Window {
         Ok((iw, ih, pyo3::types::PyBytes::new(py, &data)))
     }
 
+    /// Captures and encodes the rendered client area of this `Window` directly to a lossless PNG file
+    /// on disk with zero third-party Python dependencies (`Pillow` not required).
+    pub fn save_png<'py>(slf: Bound<'py, Self>, path: &str) -> PyResult<Bound<'py, Self>> {
+        struct SurfacePopGuard;
+        impl Drop for SurfacePopGuard {
+            fn drop(&mut self) {
+                fltk::surface::ImageSurface::pop_current();
+            }
+        }
+
+        let trimmed = path.trim();
+        if trimmed.is_empty() {
+            return Err(MfltkError::General("Window.save_png path cannot be empty.".to_string()).into());
+        }
+        {
+            let this = slf.borrow();
+            this.ensure_alive()?;
+            let win = this.node.borrow().fltk_window.clone();
+            let w = win.w().max(1);
+            let h = win.h().max(1);
+            let surf = fltk::surface::ImageSurface::new(w, h, false);
+            fltk::surface::ImageSurface::push_current(&surf);
+            let _pop_guard = SurfacePopGuard;
+            surf.draw(&win, 0, 0);
+            drop(_pop_guard);
+
+            let img = surf.image().ok_or_else(|| {
+                MfltkError::General("Failed to capture offscreen ImageSurface.".to_string())
+            })?;
+            let iw = img.data_w().max(1) as u32;
+            let ih = img.data_h().max(1) as u32;
+            let data = img.to_rgb_data();
+
+            let out_path = std::path::Path::new(trimmed);
+            if let Some(parent) = out_path.parent() {
+                if !parent.as_os_str().is_empty() {
+                    std::fs::create_dir_all(parent).map_err(|e| {
+                        MfltkError::General(format!(
+                            "Window.save_png failed to create parent directory '{}': {e}",
+                            parent.display()
+                        ))
+                    })?;
+                }
+            }
+            let file = std::fs::File::create(out_path).map_err(|e| {
+                MfltkError::General(format!("Window.save_png failed to create '{trimmed}': {e}"))
+            })?;
+            let writer = std::io::BufWriter::new(file);
+            let mut encoder = png::Encoder::new(writer, iw, ih);
+            encoder.set_color(png::ColorType::Rgb);
+            encoder.set_depth(png::BitDepth::Eight);
+            let mut png_writer = encoder.write_header().map_err(|e| {
+                MfltkError::General(format!("Window.save_png header encoding error: {e}"))
+            })?;
+            png_writer.write_image_data(&data).map_err(|e| {
+                MfltkError::General(format!("Window.save_png pixel encoding error: {e}"))
+            })?;
+        }
+        Ok(slf)
+    }
+
     pub fn context_menu<'py>(
         slf: Bound<'py, Self>,
         menu: &ContextMenu,

@@ -7,7 +7,7 @@ use crate::widgets::{
     set_widget_tooltip, ChildElement, ContainerFrame, LayoutConstraints,
 };
 use crate::PyColor;
-use fltk::draw::{self, LineStyle};
+use fltk::draw;
 use fltk::enums::{Align, Font, FrameType};
 use fltk::prelude::*;
 use pyo3::prelude::*;
@@ -186,18 +186,22 @@ impl Spinner {
             let cx = wx + 2;
             let cy = wy + (wh - d) / 2;
 
-            // Track ring
-            draw::set_draw_color(palette.muted.to_fltk());
-            draw::set_line_style(LineStyle::Solid, stroke);
-            draw::draw_arc(cx, cy, d, d, 0.0, 360.0);
-
-            // Active sweep arc
+            // Analytical SDF round-cap track + rotating active arc
             let accent = st.color.resolve(&palette);
-            draw::set_draw_color(accent.to_fltk());
-            draw::set_line_style(LineStyle::Solid | LineStyle::CapRound, stroke);
-            let start = st.angle_deg;
-            draw::draw_arc(cx, cy, d, d, start, start + 255.0);
-            draw::set_line_style(LineStyle::Solid, 0);
+            let bg = primitives::current_ambient_surface();
+            let mid_r = (f64::from(d) - f64::from(stroke)) * 0.5;
+            let layers = [
+                (0.0, 360.0, palette.muted),
+                (st.angle_deg, 255.0, accent),
+            ];
+            primitives::draw_aa_arc_layers(
+                f64::from(cx) + f64::from(d) * 0.5,
+                f64::from(cy) + f64::from(d) * 0.5,
+                mid_r.max(2.0),
+                f64::from(stroke),
+                bg,
+                &layers,
+            );
 
             if let Some(ref lbl) = st.label {
                 if !lbl.is_empty() && ww > d + 12 {
