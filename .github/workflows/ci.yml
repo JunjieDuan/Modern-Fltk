@@ -57,7 +57,7 @@ jobs:
       - name: Build and install ModernFltk wheel
         run: |
           maturin build --release --out dist
-          python -m pip install --find-links dist modernfltk
+          python -m pip install --no-index --find-links dist --force-reinstall modernfltk
 
       - name: Run mypy strict stub verification
         run: python -m mypy --strict examples tests
