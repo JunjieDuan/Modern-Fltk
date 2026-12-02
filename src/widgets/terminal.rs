@@ -1166,9 +1166,7 @@ impl Terminal {
                 && !cinp_for_pbar_ev.was_deleted()
             {
                 let _ = cinp_for_pbar_ev.take_focus();
-                if runtime::is_simulating_event() {
-                    return true;
-                }
+                return runtime::is_simulating_event();
             }
             false
         });
@@ -1190,10 +1188,7 @@ impl Terminal {
             }
             FltkEvent::Focus | FltkEvent::Unfocus => {
                 request_widget_redraw(&pbar_inp_ev.as_base_widget());
-                if runtime::is_simulating_event() {
-                    return true;
-                }
-                false
+                runtime::is_simulating_event()
             }
             FltkEvent::KeyDown => {
                 if st_inp_ev.borrow().disabled {
