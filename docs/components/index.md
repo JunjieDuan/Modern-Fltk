@@ -1,6 +1,6 @@
-# 组件总览（76 个独立组件）
+# 组件总览（77 个独立组件）
 
-`ModernFltk` 按照现代桌面设计系统规范，将全部可视化与系统集成组件划分为 **8 大职能分类、共 76 篇独立组件文档**。每篇文档均包含**适用场景指引、1:1 真实窗口截图、零外部耦合的独立可运行示例（`examples/components/*.py`）以及完整构造函数/方法/事件/属性 API 参考表**。
+`ModernFltk` 按照现代桌面设计系统规范，将全部可视化与系统集成组件划分为 **8 大职能分类、共 77 篇独立组件文档**。每篇文档均包含**适用场景指引、1:1 真实窗口截图、零外部耦合的独立可运行示例（`examples/components/*.py`）以及完整构造函数/方法/事件/属性 API 参考表**。
 
 ---
 
@@ -277,6 +277,10 @@
   <a class="mfltk-card-item" href="data-display/code-block/">
     <strong>CodeBlock 代码高亮框</strong>
     <span>纯 Rust 多语言词法着色代码与日志视图，内置行号槽、一键复制与 ...</span>
+  </a>
+  <a class="mfltk-card-item" href="data-display/terminal/">
+    <strong>Terminal 原生终端仿真器</strong>
+    <span>原生 ANSI/VT100/24-bit 真彩色终端仿真器，内置命令历史栏与非阻塞子进程/Shell 管道。</span>
   </a>
   <a class="mfltk-card-item" href="data-display/markdown-view/">
     <strong>MarkdownView Markdown 视图</strong>

@@ -50,6 +50,7 @@ pub mod switch;
 pub mod table;
 pub mod tabs;
 pub mod tag_input;
+pub mod terminal;
 pub mod text;
 pub mod textarea;
 pub mod timepicker;

@@ -14,7 +14,7 @@
 | :--- | :--- |
 | **内存与线程绝对安全** | Rust 侧全局启用 `#![forbid(unsafe_code)]` 与零 `unwrap()`；所有 GUI 对象强制 `#[pyclass(unsendable)]` 单线程检查，Python 回调异常安全隔离不崩溃。 |
 | **4×4 超采样现代视觉** | 自研 16-Tap MSAA 2D 圆角/胶囊/同心环/聚焦环与矢量图标引擎，支持 Win11 DWM 原生窗口圆角、10 套预设主题与 `Theme.custom()` 实时换肤。 |
-| **97 个开箱即用导出项** | 覆盖无边框 `TitleBar`、`SystemTray`、`GlobalHotkey`、`CommandPalette`、十万行虚拟化可编辑 `DataGrid`、`MultiSelect`、`Transfer`、`Steps`、`Timeline`、7 类原生图表、语法高亮 `CodeBlock` 与流式 `MarkdownView`。 |
+| **99 个开箱即用导出项** | 覆盖无边框 `TitleBar`、`SystemTray`、`GlobalHotkey`、`CommandPalette`、十万行虚拟化可编辑 `DataGrid`、`Form`、原生 ANSI `Terminal`、`MultiSelect`、`Transfer`、`Steps`、`Timeline`、7 类原生图表、语法高亮 `CodeBlock` 与流式 `MarkdownView`。 |
 | **超轻量体积与极速冷启动** | 单 `.pyd` / `.so` 原生扩展仅数 MB，无需捆绑上百 MB 浏览器或 Qt 运行时；视口虚拟化十万行表格首帧仅 `~0.25 ms`。 |
 | **内置中/英/日实时热切换** | 内置 `zh-CN` / `en-US` / `ja-JP` 系统词包与语种感知字体优选，通过 `.i18n("key")` 实现零重建全界面原地换语种。 |
 | **AI 与 IDE 极致友好** | 完整 2,900+ 行严格 `.pyi` 类型存根，零魔法隐式上下文，大模型一次生成即可通过编译与静态类型检查。 |
@@ -71,5 +71,5 @@ app.run()
 
 1. **新手入门**：阅读 [安装与环境配置](guide/installation.md) 与 [快速上手教程](guide/quickstart.md)，掌握声明式上下文树与事件回调写法。
 2. **核心机制**：了解 [声明式布局指南](guide/layout.md)、[主题与色彩定制](guide/theming.md)、[状态管理与多线程并发](guide/state-and-tasks.md) 与 [多国语国际化](guide/i18n.md)。
-3. **单组件查阅**：进入 [组件总览（75 个独立组件页面）](components/index.md)，按 **通用、布局、桌面壳、导航、数据录入、数据展示、图表、反馈** 八大分类独立查阅每个组件的实时预览图、完整可运行示例与 API 参数表。
+3. **单组件查阅**：进入 [组件总览（77 个独立组件页面）](components/index.md)，按 **通用、布局、桌面壳、导航、数据录入、数据展示、图表、反馈** 八大分类独立查阅每个组件的实时预览图、完整可运行示例与 API 参数表。
 4. **实战工程与打包**：查看 [实战案例库](examples/index.md) 与 [桌面集成、测试与打包](guide/packaging.md)。

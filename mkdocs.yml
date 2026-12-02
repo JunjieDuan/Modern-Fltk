@@ -150,6 +150,7 @@ nav:
           - Image 图像与 SVG: components/data-display/image.md
           - EmptyState 空状态: components/data-display/empty-state.md
           - CodeBlock 代码高亮框: components/data-display/code-block.md
+          - Terminal 原生终端仿真器: components/data-display/terminal.md
           - MarkdownView Markdown 视图: components/data-display/markdown-view.md
       - 图表与画布 (Charts & Canvas):
           - StatCard 统计指标卡: components/charts/stat-card.md

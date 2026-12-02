@@ -38,10 +38,10 @@ COMPONENT_MODULES: list[str] = [
     "checkbox", "switch", "radio_group", "select_box", "combo_box",
     "multi_select", "transfer", "slider", "range_slider", "date_picker",
     "calendar_panel", "time_picker", "color_picker", "file_picker", "folder_picker",
-    # Data Display (12)
+    # Data Display (13)
     "data_grid", "table", "list_view", "tree_view", "timeline",
     "accordion", "badge", "avatar", "image", "empty_state",
-    "code_block", "markdown_view",
+    "code_block", "terminal", "markdown_view",
     # Charts & Canvas (7)
     "stat_card", "sparkline", "line_chart", "bar_chart", "donut_chart", "gauge", "canvas",
     # Feedback & Overlays (12)

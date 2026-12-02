@@ -13,6 +13,8 @@ Covers:
 
 from __future__ import annotations
 
+import sys
+import time
 from pathlib import Path
 
 from modernfltk import (
@@ -34,6 +36,7 @@ from modernfltk import (
     SplitPane,
     Steps,
     Table,
+    Terminal,
     Text,
     Timeline,
     Toast,
@@ -447,3 +450,119 @@ def test_form_controller_ctrl_c_tsv_copy_save_png_and_chart_antialiasing(
         assert len(distinct) > 24, f"Expected smooth anti-aliased shade ramp, got {len(distinct)} colors"
 
     win.close()
+
+
+def test_terminal_ansi_history_subprocess_and_shell_io(gui_app: App) -> None:
+    gui_app.set_theme("zinc-dark")
+    gui_app.set_locale("zh-CN")
+
+    commands_seen: list[str] = []
+    output_chunks: list[str] = []
+    exit_codes: list[int] = []
+
+    with Window(title="Terminal Verification", width=760, height=460) as win:
+        with Flex.column(padding=14, gap=10, fill=True):
+            term = (
+                Terminal(
+                    "\x1b[1;32m[READY]\x1b[0m ModernFltk \x1b[38;2;59;130;246mANSI Terminal\x1b[0m\n",
+                    title="DevOps Shell",
+                    prompt="mfltk> ",
+                    interactive=True,
+                )
+                .flex(1.0)
+                .on_command(lambda ev: commands_seen.append(str(ev.value or "")))
+                .on_output(lambda ev: output_chunks.append(str(ev.value or "")))
+                .on_exit(lambda ev: exit_codes.append(int(ev.value) if isinstance(ev.value, int) else -999))
+            )
+
+    gui_app.flush()
+    assert "[READY] ModernFltk ANSI Terminal" in term.text
+    rows, cols = term.display_size
+    assert rows >= 8 and cols >= 30
+
+    # 1. Programmatic write / writeln / write_bytes + copy_selection fallback
+    term.writeln("\x1b[33mWARN:\x1b[0m Latency spike 42ms")
+    term.write_bytes(b"RAW-UTF8-BYTES\n")
+    assert "WARN: Latency spike 42ms" in term.text
+    assert "RAW-UTF8-BYTES" in term.text
+    copied_all = term.copy_selection()
+    assert "RAW-UTF8-BYTES" in copied_all
+    assert "RAW-UTF8-BYTES" in App.clipboard_get()
+
+    # 2. Interactive command submission + command_history + Up/Down history recall
+    term.submit_command("kubectl get pods")
+    term.submit_command("cargo test --release")
+    assert commands_seen == ["kubectl get pods", "cargo test --release"]
+    assert term.command_history == ["kubectl get pods", "cargo test --release"]
+
+    tx, ty, tw, th = term.bounds
+    # Click interactive prompt bar at bottom to focus command input, then Up -> Up -> Down -> Enter!
+    win.simulate_click(tx + 140, ty + th - 16, "left")
+    win.simulate_key("Up")
+    win.simulate_key("Up")
+    win.simulate_key("Down")
+    win.simulate_key("Enter")
+    gui_app.flush()
+    assert commands_seen[-1] == "cargo test --release"
+
+    # 3. Non-blocking subprocess execution (`run_command`) + live output + exit code 0
+    py_exe = sys.executable
+    term.run_command(f'"{py_exe}" -c "print(\'SUBPROC_OK_\' + str(6 * 7))"')
+
+    deadline = time.monotonic() + 5.0
+    while term.is_running and time.monotonic() < deadline:
+        gui_app.flush()
+        time.sleep(0.02)
+    gui_app.flush()
+
+    assert term.is_running is False
+    assert term.last_exit_code == 0
+    assert exit_codes[-1] == 0
+    assert "SUBPROC_OK_42" in "".join(output_chunks)
+    assert "SUBPROC_OK_42" in term.text
+
+    # 4. Long-running process termination (`terminate()`)
+    exit_count_before = len(exit_codes)
+    term.run_command(f'"{py_exe}" -c "import time; time.sleep(30)"')
+    assert term.is_running is True
+    assert term.terminate() is True
+
+    deadline = time.monotonic() + 5.0
+    while len(exit_codes) == exit_count_before and time.monotonic() < deadline:
+        gui_app.flush()
+        time.sleep(0.02)
+    gui_app.flush()
+    assert term.is_running is False
+    assert len(exit_codes) > exit_count_before
+
+    # 5. Persistent interactive shell (`start_shell` + `send_input` bidirectional pipe)
+    output_chunks.clear()
+    term.start_shell(
+        f'"{py_exe}" -u -c "import sys; s = sys.stdin.readline().strip(); print(\'PIPE_REPLY:\' + s, flush=True)"'
+    )
+    assert term.is_running is True
+    assert term.send_input("ping-from-gui\n") is True
+
+    deadline = time.monotonic() + 5.0
+    while term.is_running and time.monotonic() < deadline:
+        gui_app.flush()
+        time.sleep(0.02)
+    gui_app.flush()
+    assert "PIPE_REPLY:ping-from-gui" in "".join(output_chunks)
+    assert "PIPE_REPLY:ping-from-gui" in term.text
+
+    # 6. Clear screen + theme/locale hot-swap + pixel verification
+    term.clear(clear_history=True)
+    assert term.command_history == []
+    term.set_interactive(False)
+    for theme_name in ("zinc-light", "zinc-dark"):
+        gui_app.set_theme(theme_name)
+        gui_app.flush()
+    for loc in ("en-US", "ja-JP", "zh-CN"):
+        gui_app.set_locale(loc)
+        gui_app.flush()
+
+    cw, ch, rgb = win.capture_rgb()
+    assert (cw, ch) == (win.bounds[2], win.bounds[3]) and len(rgb) == cw * ch * 3
+    win.close()
+

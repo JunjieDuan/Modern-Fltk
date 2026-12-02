@@ -222,6 +222,10 @@ impl ThreadI18nStore {
         en.insert("@mfltk.transfer.search".to_string(), "Filter...".to_string());
         en.insert("@mfltk.form.required".to_string(), "This field is required.".to_string());
         en.insert("@mfltk.form.invalid".to_string(), "Invalid value.".to_string());
+        en.insert("@mfltk.terminal.clear".to_string(), "Clear".to_string());
+        en.insert("@mfltk.terminal.stop".to_string(), "Stop".to_string());
+        en.insert("@mfltk.terminal.running".to_string(), "Running".to_string());
+        en.insert("@mfltk.terminal.placeholder".to_string(), "Enter command and press Enter...".to_string());
         catalogs.insert("en-US".to_string(), en);
 
         // 2. Built-in Simplified Chinese (zh-CN)
@@ -306,6 +310,10 @@ impl ThreadI18nStore {
         zh.insert("@mfltk.transfer.search".to_string(), "搜索过滤...".to_string());
         zh.insert("@mfltk.form.required".to_string(), "此项为必填项".to_string());
         zh.insert("@mfltk.form.invalid".to_string(), "输入格式不正确".to_string());
+        zh.insert("@mfltk.terminal.clear".to_string(), "清屏".to_string());
+        zh.insert("@mfltk.terminal.stop".to_string(), "终止".to_string());
+        zh.insert("@mfltk.terminal.running".to_string(), "运行中".to_string());
+        zh.insert("@mfltk.terminal.placeholder".to_string(), "输入命令按回车执行（↑/↓ 切换历史）...".to_string());
         catalogs.insert("zh-CN".to_string(), zh);
 
         // 3. Built-in Japanese (ja-JP)
@@ -393,6 +401,10 @@ impl ThreadI18nStore {
         ja.insert("@mfltk.transfer.search".to_string(), "絞り込み...".to_string());
         ja.insert("@mfltk.form.required".to_string(), "この項目は必須です".to_string());
         ja.insert("@mfltk.form.invalid".to_string(), "入力値が正しくありません".to_string());
+        ja.insert("@mfltk.terminal.clear".to_string(), "クリア".to_string());
+        ja.insert("@mfltk.terminal.stop".to_string(), "停止".to_string());
+        ja.insert("@mfltk.terminal.running".to_string(), "実行中".to_string());
+        ja.insert("@mfltk.terminal.placeholder".to_string(), "コマンドを入力して Enter（↑/↓ 履歴）...".to_string());
         catalogs.insert("ja-JP".to_string(), ja);
 
         Self {

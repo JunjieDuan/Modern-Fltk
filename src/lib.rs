@@ -73,6 +73,7 @@ use crate::widgets::switch::Switch;
 use crate::widgets::table::Table;
 use crate::widgets::tabs::{Tab, Tabs};
 use crate::widgets::tag_input::TagInput;
+use crate::widgets::terminal::Terminal;
 use crate::widgets::text::Text;
 use crate::widgets::textarea::Textarea;
 use crate::widgets::timepicker::TimePicker;
@@ -838,6 +839,7 @@ fn _core(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<Skeleton>()?;
     m.add_class::<DataGrid>()?;
     m.add_class::<CodeBlock>()?;
+    m.add_class::<Terminal>()?;
     m.add_class::<MarkdownView>()?;
     m.add_class::<FilePicker>()?;
     m.add_class::<FolderPicker>()?;

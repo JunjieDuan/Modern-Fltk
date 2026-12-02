@@ -18,8 +18,11 @@ struct GlobalState {
     app_is_running: bool,
 }
 
+type RustMainThreadTask = Box<dyn FnOnce() + Send + 'static>;
+
 static GLOBAL_STATE: Mutex<Option<GlobalState>> = Mutex::new(None);
 static POSTED_TASKS: Mutex<VecDeque<Py<PyAny>>> = Mutex::new(VecDeque::new());
+static POSTED_RUST_TASKS: Mutex<VecDeque<RustMainThreadTask>> = Mutex::new(VecDeque::new());
 
 fn with_global<R>(f: impl FnOnce(&mut Option<GlobalState>) -> R) -> R {
     match GLOBAL_STATE.lock() {
@@ -1033,11 +1036,38 @@ pub fn post_to_main_thread(callback: Py<PyAny>) -> MfltkResult<()> {
     Ok(())
 }
 
+/// Enqueues a native Rust closure to run on the GUI main thread without acquiring the Python GIL
+/// on the producer thread, waking the FLTK event loop immediately.
+pub fn post_rust_callback(task: impl FnOnce() + Send + 'static) {
+    let initialized = with_global(|slot| slot.as_ref().is_some_and(|s| s.app_created));
+    if !initialized {
+        return;
+    }
+    match POSTED_RUST_TASKS.lock() {
+        Ok(mut queue) => queue.push_back(Box::new(task)),
+        Err(poisoned) => poisoned.into_inner().push_back(Box::new(task)),
+    }
+    fltk::app::awake();
+}
+
 /// Executes all pending cross-thread tasks and tray events on the GUI main thread.
 pub fn drain_posted_tasks() -> MfltkResult<()> {
     ensure_gui_thread()?;
     crate::widgets::tray::drain_tray_events();
     crate::widgets::hotkey::drain_hotkey_events();
+    loop {
+        let next_rust = match POSTED_RUST_TASKS.lock() {
+            Ok(mut queue) => queue.pop_front(),
+            Err(poisoned) => poisoned.into_inner().pop_front(),
+        };
+        let Some(rtask) = next_rust else {
+            break;
+        };
+        let _ = catch_unwind(AssertUnwindSafe(|| {
+            let _depth = CallbackDepthGuard::enter();
+            rtask();
+        }));
+    }
     loop {
         let next_task = match POSTED_TASKS.lock() {
             Ok(mut queue) => queue.pop_front(),
